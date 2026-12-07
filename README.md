@@ -72,7 +72,7 @@
 
 Download the latest release from
 [GitHub Releases](https://github.com/darshanlarekal/Kibitz/releases) and read
-the [0.9.0 release notes](docs/releases/0.9.0.md).
+the [0.9.1 release notes](docs/releases/0.9.1.md).
 
 1. Set up the server with the [quick start](#quick-start) or
    [manual setup](#manual-setup).
@@ -81,7 +81,7 @@ the [0.9.0 release notes](docs/releases/0.9.0.md).
 3. Firefox 140+ preview: extract `kibitz-firefox-<version>-preview.zip`, open
    `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on, and
    select `manifest.json`. It disappears when Firefox restarts. A signed XPI
-   is planned for 0.9.1.
+   is planned for 0.9.2.
 4. Open lichess or chess.com and refresh the page.
 
 Release files are listed in `SHA256SUMS.txt`; verify them with
@@ -213,10 +213,10 @@ Firefox 140+ preview:
 2. Choose Load Temporary Add-on and select `dist/firefox/manifest.json`.
 
 The build writes `dist/kibitz-chromium-<version>.zip` and
-`dist/kibitz-firefox-<version>.zip`; the 0.9.0 release publishes the Firefox
-package as `kibitz-firefox-0.9.0-preview.zip`. Temporary Firefox add-ons
+`dist/kibitz-firefox-<version>.zip`; the 0.9.1 release publishes the Firefox
+package as `kibitz-firefox-0.9.1-preview.zip`. Temporary Firefox add-ons
 disappear when Firefox restarts. A signed XPI for normal installation is
-planned for 0.9.1.
+planned for 0.9.2.
 
 After changing `overlay.js`, `extension/driver.js`, or the chess.com sources,
 run `npm run build:packages`, press reload on the Kibitz card, and refresh the
@@ -226,8 +226,8 @@ The standalone coach board is at http://localhost:4173 after `npm start`.
 
 ### Signing the Firefox build
 
-0.9.0 ships Chromium plus a temporary Firefox preview, so this step is not
-required for this release. It is used for the signed Firefox package in 0.9.1.
+0.9.1 ships Chromium plus a temporary Firefox preview, so this step is not
+required for this release. It is used for the signed Firefox package in 0.9.2.
 
 Create an AMO API key and secret in the
 [Firefox developer hub](https://addons.mozilla.org/developers/addons), then
@@ -602,11 +602,11 @@ run at any time:
 
 ## Roadmap
 
-- `0.9.1`: signed Firefox XPI, overlay hotkeys, and low-time adaptive depth.
+- `0.9.2`: signed Firefox XPI.
 - `0.10.0`: optional LLM coaching with memory and study guides.
 - Later: move verdicts, threat hints, and one-line move reasons.
 
-LLM coaching is not part of 0.9.0. It will be opt-in and will not run during
+LLM coaching is not part of 0.9.1. It will be opt-in and will not run during
 a live game.
 
 ---
@@ -621,7 +621,7 @@ Read [PRIVACY.md](PRIVACY.md) for the full policy.
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for the release history and
-[the 0.9.0 release notes](docs/releases/0.9.0.md) for install and known
+[the 0.9.1 release notes](docs/releases/0.9.1.md) for install and known
 limitations.
 
 ---

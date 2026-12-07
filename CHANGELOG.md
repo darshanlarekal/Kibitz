@@ -3,7 +3,7 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.9.1] - Unreleased
+## [0.9.1] - 2026-12-07
 
 ### Added
 
@@ -26,8 +26,8 @@ All notable changes to Kibitz are documented here. The project follows
 
 ### Notes
 
-- Firefox remains a temporary-add-on preview until the signed XPI is
-  available.
+- Firefox remains a temporary-add-on preview in this release. The signed XPI
+  is planned for 0.9.2.
 
 ## [0.9.0] - 2026-12-07
 
@@ -38,7 +38,7 @@ with Stockfish, Maia 1, and Maia 3 running on the user's machine.
 
 - Firefox 140+ preview support, including a Gecko manifest and
   `data_collection_permissions: none`. The 0.9.0 Firefox package is a
-  temporary add-on; a signed XPI is planned for 0.9.1.
+  temporary add-on; a signed XPI is planned for 0.9.2.
 - A shared extension background relay for hints, engine switching, and engine
   lists. This is required because Firefox blocks localhost requests from
   content scripts.
@@ -114,11 +114,13 @@ with Stockfish, Maia 1, and Maia 3 running on the user's machine.
   other's full config snapshot.
 - Sideloaded Chromium builds and temporary Firefox add-ons do not auto-update.
 - Firefox 0.9.0 is a temporary add-on preview. It disappears when Firefox
-  restarts. A signed XPI is planned for 0.9.1.
+  restarts. A signed XPI is planned for 0.9.2.
 
 ### Deferred
 
-- Signed Firefox XPI, overlay hotkeys, and low-time adaptive depth: `0.9.1`.
+- Overlay hotkeys and low-time adaptive depth: `0.9.1`.
+- Signed Firefox XPI: `0.9.2`.
 - LLM coaching with memory and study guides: `0.10.0`.
 
+[0.9.1]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.1
 [0.9.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.0
