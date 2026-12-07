@@ -5,7 +5,7 @@
   const NS = "http://www.w3.org/2000/svg";
   const CONFIG_KEY = "kibitz.overlay.config";
   const CONFIG_STORAGE_KEY = "kibitz.config";
-  const BUILD = "0.8.3";
+  const BUILD = "0.8.4";
 
   globalThis.__kibitzOverlay?.destroy();
 
@@ -23,6 +23,93 @@
       return globalThis.chrome?.storage?.local ?? null;
     } catch {
       return null;
+    }
+  }
+
+  // Firefox blocks localhost requests from content scripts because they use
+  // the site's principal. The extension background owns the local server
+  // request; direct fetch stays as the no-extension fallback.
+  function kibitzFetch(path, options = {}) {
+    const runtime = globalThis.chrome?.runtime;
+    if (runtime?.sendMessage) {
+      return new Promise((resolve, reject) => {
+        try {
+          runtime.sendMessage(
+            {
+              type: "kibitz:fetch",
+              path,
+              client: options.client,
+              seq: options.seq,
+              timeout: options.timeout,
+            },
+            (response) => {
+              if (runtime.lastError) {
+                reject(new Error(runtime.lastError.message));
+                return;
+              }
+              resolve(response || { ok: false, status: 0, error: "empty response" });
+            }
+          );
+        } catch (error) {
+          reject(error);
+        }
+      });
+    }
+    const headers = {};
+    if (options.client) headers["x-kibitz-client"] = String(options.client);
+    if (options.seq) headers["x-kibitz-seq"] = String(options.seq);
+    return fetch(`http://localhost:4173${path}`, {
+      cache: "no-store",
+      headers,
+      signal: AbortSignal.timeout(options.timeout || 30000),
+    }).then(async (response) => ({
+      ok: response.ok,
+      status: response.status,
+      body: await response.text(),
+    }));
+  }
+  globalThis.__kibitzFetch = kibitzFetch;
+
+  function kibitzAbort(client) {
+    const runtime = globalThis.chrome?.runtime;
+    if (!runtime?.sendMessage || !client) return;
+    try {
+      runtime.sendMessage({ type: "kibitz:abort", client }, () => {
+        void runtime.lastError;
+      });
+    } catch {
+      // background unavailable
+    }
+  }
+  globalThis.__kibitzAbort = kibitzAbort;
+
+  // chrome.storage is callback-based in Firefox and promise-based in newer
+  // Chromium. Wrapping the callback form keeps both paths on one code path.
+  function storageGet(area, key) {
+    return new Promise((resolve) => {
+      if (!area?.get) {
+        resolve(undefined);
+        return;
+      }
+      try {
+        area.get(key, (data) => {
+          void chrome.runtime?.lastError;
+          resolve(data);
+        });
+      } catch {
+        resolve(undefined);
+      }
+    });
+  }
+
+  function storageSet(area, value) {
+    if (!area?.set) return;
+    try {
+      area.set(value, () => {
+        void chrome.runtime?.lastError;
+      });
+    } catch {
+      // storage unavailable
     }
   }
 
@@ -944,12 +1031,9 @@
     if (!select || Date.now() - engineOptionsAt < 5000) return;
     engineOptionsAt = Date.now();
     try {
-      const response = await fetch("http://localhost:4173/api/engines", {
-        cache: "no-store",
-        signal: AbortSignal.timeout(2500),
-      });
+      const response = await kibitzFetch("/api/engines", { timeout: 2500 });
       if (!response.ok) return;
-      const data = await response.json();
+      const data = JSON.parse(response.body);
       for (const item of data.engines || []) {
         const option = select.querySelector(`option[value="${item.id}"]`);
         if (!option) continue;
@@ -1065,22 +1149,15 @@
 
   const shared = sharedStorage();
   if (shared && globalThis.chrome?.storage?.onChanged) {
-    const loaded = shared.get(CONFIG_STORAGE_KEY);
-    loaded
-      ?.then((data) => {
-        const remote = data?.[CONFIG_STORAGE_KEY];
-        if (remote && typeof remote === "object") {
-          applyRemoteConfig(remote);
-        } else {
-          // First run: move this tab's existing settings into shared storage.
-          try {
-            shared.set({ [CONFIG_STORAGE_KEY]: config });
-          } catch {
-            // storage unavailable
-          }
-        }
-      })
-      .catch(() => {});
+    storageGet(shared, CONFIG_STORAGE_KEY).then((data) => {
+      const remote = data?.[CONFIG_STORAGE_KEY];
+      if (remote && typeof remote === "object") {
+        applyRemoteConfig(remote);
+      } else {
+        // First run: move this tab's existing settings into shared storage.
+        storageSet(shared, { [CONFIG_STORAGE_KEY]: config });
+      }
+    });
     storageListener = (changes, area) => {
       if (area !== "local" || !changes[CONFIG_STORAGE_KEY]) return;
       applyRemoteConfig(changes[CONFIG_STORAGE_KEY].newValue);

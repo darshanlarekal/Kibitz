@@ -786,7 +786,11 @@ const STATIC_PREFIXES = [
 
 function originAllowed(origin) {
   if (!origin) return true;
-  return ALLOWED_ORIGINS.has(origin) || origin.startsWith("chrome-extension://");
+  return (
+    ALLOWED_ORIGINS.has(origin) ||
+    origin.startsWith("chrome-extension://") ||
+    origin.startsWith("moz-extension://")
+  );
 }
 
 function staticAllowed(file) {

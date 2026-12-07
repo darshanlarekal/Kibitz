@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Kibitz",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "Best-move arrows for lichess and chess.com, powered by local chess engines.",
   "permissions": ["storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_title": "Kibitz",
     "default_popup": "popup.html",
@@ -30,5 +33,8 @@
       "run_at": "document_idle"
     }
   ],
-  "host_permissions": ["http://localhost:4173/*"]
+  "host_permissions": [
+    "http://localhost:4173/*",
+    "http://127.0.0.1:4173/*"
+  ]
 }

@@ -13,6 +13,20 @@
   const PREVIEW_KEY = "kibitz.popup.preview";
   const API = "http://localhost:4173";
   const CLIENT = `popup-${crypto.randomUUID()}`;
+  const ORIGINS = [
+    "https://lichess.org/*",
+    "https://www.chess.com/*",
+    "https://chess.com/*",
+    "http://localhost:4173/*",
+    "http://127.0.0.1:4173/*",
+  ];
+  const IS_FIREFOX = (() => {
+    try {
+      return globalThis.chrome?.runtime?.getURL?.("")?.startsWith("moz-extension://") === true;
+    } catch {
+      return false;
+    }
+  })();
 
   const storage = (() => {
     try {
@@ -39,6 +53,8 @@
   const versionLabel = $("version");
   const copyFenBtn = $("copy-fen");
   const openAnalysisLink = $("open-analysis");
+  const siteAccess = $("site-access");
+  const grantAccessBtn = $("grant-access");
 
   let config = { ...DEFAULTS };
   let healthTimer = null;
@@ -79,12 +95,20 @@
       : `https://lichess.org/analysis${query}`;
   }
 
+  // chrome.storage is callback-based in Firefox and promise-based in newer
+  // Chromium. Wrapping the callback form keeps both paths on one code path.
   function loadConfig() {
     if (storage) {
-      return storage
-        .get(KEY)
-        .then((data) => (data?.[KEY] && typeof data[KEY] === "object" ? { ...DEFAULTS, ...data[KEY] } : { ...DEFAULTS }))
-        .catch(() => ({ ...DEFAULTS }));
+      return new Promise((resolve) => {
+        try {
+          storage.get(KEY, (data) => {
+            void chrome.runtime?.lastError;
+            resolve(data?.[KEY] && typeof data[KEY] === "object" ? { ...DEFAULTS, ...data[KEY] } : { ...DEFAULTS });
+          });
+        } catch {
+          resolve({ ...DEFAULTS });
+        }
+      });
     }
     try {
       return Promise.resolve({ ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREVIEW_KEY) || "{}") });
@@ -96,7 +120,16 @@
   function saveConfig() {
     const snapshot = { ...config };
     if (storage) {
-      return storage.set({ [KEY]: snapshot }).catch(() => {});
+      return new Promise((resolve) => {
+        try {
+          storage.set({ [KEY]: snapshot }, () => {
+            void chrome.runtime?.lastError;
+            resolve();
+          });
+        } catch {
+          resolve();
+        }
+      });
     }
     try {
       localStorage.setItem(PREVIEW_KEY, JSON.stringify(snapshot));
@@ -263,7 +296,51 @@
     ensureEngine();
   }
 
+  function permissionsApi() {
+    try {
+      return globalThis.chrome?.permissions ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  function refreshSiteAccess() {
+    const permissions = permissionsApi();
+    if (!siteAccess) return;
+    if (!IS_FIREFOX || !permissions?.contains) {
+      siteAccess.hidden = true;
+      return;
+    }
+    try {
+      permissions.contains({ origins: ORIGINS }, (granted) => {
+        void chrome.runtime?.lastError;
+        siteAccess.hidden = Boolean(granted);
+      });
+    } catch {
+      siteAccess.hidden = true;
+    }
+  }
+
   function bind() {
+    if (grantAccessBtn) {
+      grantAccessBtn.addEventListener("click", () => {
+        const permissions = permissionsApi();
+        if (!permissions?.request) return;
+        grantAccessBtn.disabled = true;
+        permissions.request({ origins: ORIGINS }, (granted) => {
+          void chrome.runtime?.lastError;
+          grantAccessBtn.disabled = false;
+          if (!granted) {
+            setStatus("offline", "Site access was not enabled.");
+            return;
+          }
+          siteAccess.hidden = true;
+          setStatus("pending", "Site access enabled. Reload the game tab.");
+          loadEngines();
+          refreshHealth();
+        });
+      });
+    }
     engineSelect.addEventListener("change", () => selectEngine(engineSelect.value));
     for (const button of document.querySelectorAll("[data-n]")) {
       button.addEventListener("click", () => {
@@ -382,6 +459,7 @@
     config = await loadConfig();
     render();
     bind();
+    refreshSiteAccess();
     if (copyFenBtn) copyFenBtn.disabled = false;
     loadActiveFen();
     await loadEngines();

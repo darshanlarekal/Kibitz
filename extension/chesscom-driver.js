@@ -2,9 +2,8 @@
 // Concatenated after overlay.js into content.js by scripts/build-extension.mjs.
 (() => {
   globalThis.__kibitzDriver?.destroy?.();
-  const BASE = "http://localhost:4173";
-  const API = `${BASE}/api/hint`;
-  const ENGINE_API = `${BASE}/api/engine`;
+  const API = "/api/hint";
+  const ENGINE_API = "/api/engine";
   const CLIENT = crypto.randomUUID();
   const QUICK_DEPTH = 8;
 
@@ -86,27 +85,28 @@
     params.set("temperature", String(temperature));
     params.set("topP", String(topP));
     const timeout = String(engine).startsWith("maia3") ? 60000 : 30000;
-    return fetch(`${API}?${params}`, {
-      cache: "no-store",
-      headers: {
-        "x-kibitz-client": CLIENT,
-        "x-kibitz-seq": String(++requestSeq),
-      },
-      signal: AbortSignal.timeout(timeout),
-    }).then(async (response) => {
+    return globalThis.__kibitzFetch(`${API}?${params}`, {
+      client: CLIENT,
+      seq: ++requestSeq,
+      timeout,
+    }).then((response) => {
       if (!response.ok) {
         let payload = null;
         try {
-          payload = await response.json();
+          payload = JSON.parse(response.body);
         } catch {
           // non-JSON error body
         }
-        const error = new Error(payload?.error || `hint ${response.status}`);
-        error.status = response.status;
+        const error = new Error(payload?.error || response.error || `hint ${response.status || "failed"}`);
+        error.status = response.status || 0;
         error.invalid = response.status === 400 && payload?.error === "invalid position";
         throw error;
       }
-      return response.json();
+      try {
+        return JSON.parse(response.body);
+      } catch {
+        throw new Error("invalid hint response");
+      }
     });
   }
 
@@ -117,13 +117,12 @@
     lastEngine = engine;
     engineMissing = "";
     try {
-      const response = await fetch(`${ENGINE_API}?name=${encodeURIComponent(engine)}`, {
-        cache: "no-store",
-        headers: { "x-kibitz-client": CLIENT },
-        signal: AbortSignal.timeout(5000),
+      const response = await globalThis.__kibitzFetch(`${ENGINE_API}?name=${encodeURIComponent(engine)}`, {
+        client: CLIENT,
+        timeout: 5000,
       });
       if (!response.ok) return true;
-      const data = await response.json();
+      const data = JSON.parse(response.body);
       if (!data.available) {
         engineMissing = engine;
         return false;
@@ -407,6 +406,15 @@
   };
   document.addEventListener("visibilitychange", onVisibility);
 
+  const onPageHide = () => {
+    try {
+      globalThis.__kibitzAbort?.(CLIENT);
+    } catch {
+      // background unavailable
+    }
+  };
+  window.addEventListener("pagehide", onPageHide);
+
   const onMessage = (msg, _sender, sendResponse) => {
     if (msg?.type === "kibitz:getFen") {
       sendResponse({
@@ -435,6 +443,8 @@
       observer.disconnect();
       clearInterval(pollTimer);
       document.removeEventListener("visibilitychange", onVisibility);
+      onPageHide();
+      window.removeEventListener("pagehide", onPageHide);
       try {
         chrome.runtime?.onMessage?.removeListener(onMessage);
       } catch {
