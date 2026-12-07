@@ -389,9 +389,10 @@ setup_standard() {
 
   run_step "Building the extension" npm run build:ext || return 1
   run_step "Checking generated scripts" bash -c 'node --check extension/content.js && node --check extension/chesscom-content.js' || return 1
+  run_step "Building the Firefox package" npm run build:firefox || return 1
 
   local missing=0
-  for file in extension/content.js extension/chesscom-content.js extension/manifest.json; do
+  for file in extension/content.js extension/chesscom-content.js extension/background.js extension/manifest.json dist/firefox/manifest.json; do
     if [ ! -f "$file" ]; then
       fail "Missing build output: $file"
       missing=1
@@ -517,15 +518,18 @@ setup_all() {
 install_help() {
   section "Load the extension"
   box_top
-  box_row "Extension folder"
+  box_row "Chromium folder"
   box_row "  $ROOT/extension"
+  box_row "Firefox folder"
+  box_row "  $ROOT/dist/firefox"
   box_bottom
-  info "1. Open chrome://extensions in Helium or Chrome."
-  info "2. Turn on Developer mode."
-  info "3. Click Load unpacked and choose the extension folder above."
-  info "4. Reload the Kibitz card after every rebuild, then refresh the site."
-  info "5. If the browser asks for local network access, allow it."
-  info "6. The toolbar popup holds engines, Maia 3 ratings, temperature and Top P."
+  info "Chromium: chrome://extensions -> Developer mode -> Load unpacked."
+  info "          Choose $ROOT/extension."
+  info "Firefox:  about:debugging#/runtime/this-firefox"
+  info "          Load Temporary Add-on -> dist/firefox/manifest.json."
+  info "Reload the extension after every rebuild, then refresh the site."
+  info "If the browser asks for local network access, allow it."
+  info "The toolbar popup holds engines, Maia 3 ratings, temperature and Top P."
 }
 
 summary() {

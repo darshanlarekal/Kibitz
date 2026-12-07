@@ -15,9 +15,11 @@ to hide engine assistance in live rated games.
 npm run build:ext
 ```
 
-Load `extension/` once in `chrome://extensions` with Developer mode on. After
-changing a source file, rebuild, press reload on the Kibitz card, and refresh
-the site. Content scripts stay cached until the extension is reloaded.
+Load `extension/` once in `chrome://extensions` with Developer mode on. For
+Firefox, run `npm run build:firefox` and load `dist/firefox/manifest.json`
+from `about:debugging#/runtime/this-firefox` as a temporary add-on. After
+changing a source file, rebuild, reload the extension, and refresh the site.
+Content scripts stay cached until the extension is reloaded.
 
 The doctor is safe to run at any time:
 
@@ -34,7 +36,10 @@ The doctor is safe to run at any time:
   chess.com adapter. Keep the two site readers independent.
 - `extension/popup.*` is the toolbar UI. Settings are shared through
   `chrome.storage`.
+- `extension/background.js` relays local server requests, because Firefox
+  blocks content scripts from reaching localhost.
 - `scripts/build-extension.mjs` builds both content scripts.
+- `scripts/build-firefox.mjs` builds the Firefox folder and AMO zip.
 - `scripts/setup.sh`, `setup-maia.sh`, and `setup-maia3.sh` handle installation.
 - `engines/` contains local engine builds and networks. It is gitignored.
 

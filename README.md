@@ -13,7 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-173F35?style=flat-square"></a>
   <img alt="Node 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A518-173F35?style=flat-square">
-  <img alt="Chromium browser" src="https://img.shields.io/badge/browser-Chromium-D9A84E?style=flat-square">
+  <img alt="Chromium and Firefox" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox-D9A84E?style=flat-square">
   <img alt="Stockfish, Maia 1 and Maia 3" src="https://img.shields.io/badge/engines-Stockfish%20%7C%20Maia-173F35?style=flat-square">
   <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-D9A84E?style=flat-square"></a>
 </p>
@@ -92,7 +92,7 @@ Core:
   server and extension are portable, but the one-command installer targets
   Linux. Developed on EndeavourOS and Arch.
 - Node 18 or newer, with npm.
-- A Chromium browser such as Helium or Chrome.
+- A Chromium browser such as Helium or Chrome, or Firefox 140 or newer.
 - Port `4173` free.
 - Network access for `npm install`.
 
@@ -172,15 +172,28 @@ If you prefer to do it yourself:
 ```
 npm install
 npm run build:ext
+npm run build:firefox
 npm start
 ```
 
-Then open `chrome://extensions`, turn on Developer mode, choose Load
-unpacked, and select the `extension/` folder.
+Chromium:
+
+1. Open `chrome://extensions` and turn on Developer mode.
+2. Choose Load unpacked and select the `extension/` folder.
+
+Firefox 140 or newer:
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Choose Load Temporary Add-on and select `dist/firefox/manifest.json`.
+
+The Firefox build also writes `dist/kibitz-firefox-<version>.zip` for an AMO
+upload. Temporary add-ons disappear when Firefox restarts; a normal install
+needs a signed build from addons.mozilla.org.
 
 After changing `overlay.js`, `extension/driver.js`, or the chess.com sources,
 run `npm run build:ext`, press reload on the Kibitz card, and refresh the
-site.
+site. For Firefox, run `npm run build:firefox` and reload the temporary
+add-on.
 
 The standalone coach board is at http://localhost:4173 after `npm start`.
 
@@ -321,8 +334,9 @@ gets arrows on live games, analysis, and review. Bot games work. Board and
 piece themes do not break the reader, because it uses DOM classes rather than
 colors.
 
-If the browser asks for local network access on chess.com, allow it so the
-content script can reach `localhost:4173`.
+If the browser asks for local network access on chess.com, allow it. The
+extension background makes the request to `localhost:4173`, so Firefox local
+network rules do not block the board reader.
 
 ---
 
@@ -378,8 +392,9 @@ No arrows:
 
 `localhost blocked` chip:
 
-The page could not reach `127.0.0.1:4173`. Allow local network access, and
-make sure the server is running.
+The extension could not reach `127.0.0.1:4173`. Make sure the server is
+running. Chromium may also ask for local network access; Firefox routes this
+request through the extension background.
 
 Port 4173 is busy:
 
@@ -404,7 +419,8 @@ Maia 3 does not start:
 Extension changes do not appear:
 
 Content scripts are cached until the extension reloads. Reload the Kibitz
-card, then refresh every open lichess and chess.com tab.
+card in Chromium, or the temporary add-on in `about:debugging` for Firefox,
+then refresh every open lichess and chess.com tab.
 
 Server code changes do not appear:
 
@@ -467,14 +483,18 @@ and it also supports chess.com.
 - `extension/chesscom-overlay.js` - chess.com overlay and position reader.
 - `extension/chesscom-driver.js` - chess.com board watcher.
 - `extension/chesscom-content.js` - generated chess.com content script.
-- `extension/manifest.json` - MV3 manifest for both sites.
+- `extension/background.js` - local server relay shared by both browsers.
+- `extension/manifest.json` - shared MV3 manifest; the Firefox build changes
+  the background declaration and adds the Gecko settings.
 - `extension/popup.html`, `popup.css`, `popup.js` - toolbar popup.
 - `extension/icons/` - toolbar and store icons.
 - `scripts/build-extension.mjs` - builds both content scripts.
+- `scripts/build-firefox.mjs` - builds the Firefox folder and AMO zip.
 - `scripts/setup.sh` - interactive installer and doctor.
 - `scripts/setup-maia.sh` - lc0 and Maia 1 setup.
 - `scripts/setup-maia3.sh` - Python and Maia 3 setup.
 - `engines/` - local engine builds and networks, gitignored.
+- `dist/` - generated Firefox folder and zip, gitignored.
 - `assets/` - logo, mark, and the demo GIF.
 - `LICENSE` - MIT.
 - `DISCLAIMER.md` - fair play and liability notice.
