@@ -35,13 +35,26 @@ const MAIA3_PYTHON = process.env.KIBITZ_MAIA3_PYTHON || path.join(root, "engines
 const MAIA3_HF_HOME = process.env.KIBITZ_MAIA3_HF || path.join(root, "engines", "maia3-hf");
 const MAIA3_READY = process.env.KIBITZ_MAIA3_READY || path.join(root, "engines", "maia3.ready");
 let engineKind = "lite";
+const brokenEngines = new Set();
+
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+function isStockfish(kind) {
+  return hasOwn(ENGINE_BUILD, kind);
+}
 
 function isMaia(kind) {
-  return Boolean(MAIA_WEIGHTS[kind]);
+  return hasOwn(MAIA_WEIGHTS, kind);
 }
 
 function isMaia3(kind) {
-  return Boolean(MAIA3_MODELS[kind]);
+  return hasOwn(MAIA3_MODELS, kind);
+}
+
+function isEngine(kind) {
+  return isStockfish(kind) || isMaia(kind) || isMaia3(kind);
 }
 
 function engineLabel(kind) {
@@ -51,23 +64,27 @@ function engineLabel(kind) {
 }
 
 function engineAvailable(kind) {
+  if (brokenEngines.has(kind)) return false;
   if (isMaia(kind)) {
     return existsSync(LC0_PATH) && existsSync(LC0_LIB) && existsSync(MAIA_WEIGHTS[kind]);
   }
   if (isMaia3(kind)) {
     return existsSync(MAIA3_PYTHON) && existsSync(MAIA3_READY);
   }
-  try {
-    initStockfish.findEngine(ENGINE_BUILD[kind]);
-    return true;
-  } catch {
-    return false;
+  if (isStockfish(kind)) {
+    try {
+      initStockfish.findEngine(ENGINE_BUILD[kind]);
+      return true;
+    } catch {
+      return false;
+    }
   }
+  return false;
 }
 
 function servingReady() {
-  if (isMaia3(engineKind)) return engineReady;
-  return engineReady && (!isMaia(engineKind) || maiaLoaded);
+  if (isMaia(engineKind) || isMaia3(engineKind)) return engineReady && modelLoaded;
+  return engineReady;
 }
 
 /* Stockfish, one search at a time */
@@ -82,11 +99,15 @@ let restartTimer = null;
 const engineQueue = [];
 let engineSearch = null;
 let engineReady = false;
-let maiaLoaded = false;
+let modelLoaded = false;
 let maiaWarmup = false;
 let warmupTimer = null;
+let engineFailures = 0;
+let firstFailureAt = 0;
+let restartDelay = 1000;
 const clientSeq = new Map();
 const SEARCH_TIMEOUT_MS = 25000;
+const MAX_QUEUE = 32;
 
 function sendEngine(command) {
   try {
@@ -98,30 +119,61 @@ function sendEngine(command) {
 
 function scheduleRestart() {
   if (restartTimer) return;
+  const delay = restartDelay;
+  restartDelay = Math.min(restartDelay * 2, 30000);
   restartTimer = setTimeout(() => {
     restartTimer = null;
     startEngine();
-  }, 1000);
+  }, delay);
 }
 
 function failEngine() {
+  const failedProcess = engineProcess;
+  engineProcess = null;
+  try {
+    failedProcess?.kill("SIGKILL");
+  } catch {
+    // already gone
+  }
   engineReady = false;
+  modelLoaded = false;
+  maiaWarmup = false;
   clearTimeout(readyTimer);
   clearTimeout(warmupTimer);
-  maiaWarmup = false;
+  engineFailures++;
+  if (!firstFailureAt) firstFailureAt = Date.now();
+  if (Date.now() - firstFailureAt > 60000) {
+    engineFailures = 1;
+    firstFailureAt = Date.now();
+  }
+  if (engineKind !== "lite" && engineFailures >= 3) {
+    brokenEngines.add(engineKind);
+    console.error(`engine ${engineKind} failed ${engineFailures} times - falling back to lite`);
+    engineKind = "lite";
+    engineFailures = 0;
+    firstFailureAt = 0;
+    restartDelay = 1000;
+  }
   if (engineSearch) {
     clearTimeout(engineSearch.timer);
     clearTimeout(engineSearch.killTimer);
     engineSearch.resolve(null);
     engineSearch = null;
   }
-  for (const queued of engineQueue.splice(0)) queued.resolve(null);
+  for (const queued of engineQueue.splice(0)) {
+    clearTimeout(queued.queueTimer);
+    queued.resolve(null);
+  }
+  if (!engineAvailable(engineKind)) {
+    engineReady = false;
+    return;
+  }
   scheduleRestart();
 }
 
 function startEngine() {
   engineReady = false;
-  maiaLoaded = false;
+  modelLoaded = false;
   maiaWarmup = false;
   clearTimeout(readyTimer);
   clearTimeout(warmupTimer);
@@ -212,17 +264,23 @@ function startEngine() {
 // cancelled and the next request waits for the new engine to be ready.
 function switchEngine(kind) {
   if (kind === engineKind) return engineKind;
-  if (!isMaia(kind) && !isMaia3(kind) && !ENGINE_BUILD[kind]) return engineKind;
+  if (!isEngine(kind)) return engineKind;
   if (!engineAvailable(kind)) {
     console.error(`engine ${kind} unavailable`);
     return engineKind;
   }
   console.log(`switching engine to ${kind}`);
   engineKind = kind;
+  engineFailures = 0;
+  firstFailureAt = 0;
+  restartDelay = 1000;
+  modelLoaded = false;
+  maiaWarmup = false;
   const proc = engineProcess;
   engineProcess = null; // old process events are now ignored
   engineReady = false;
   clearTimeout(readyTimer);
+  clearTimeout(warmupTimer);
   clearTimeout(restartTimer);
   restartTimer = null;
   if (engineSearch) {
@@ -231,7 +289,10 @@ function switchEngine(kind) {
     engineSearch.resolve(null);
     engineSearch = null;
   }
-  for (const queued of engineQueue.splice(0)) queued.resolve(null);
+  for (const queued of engineQueue.splice(0)) {
+    clearTimeout(queued.queueTimer);
+    queued.resolve(null);
+  }
   try {
     proc?.kill("SIGKILL");
   } catch {
@@ -260,6 +321,7 @@ function supersede(client, seq) {
   for (let index = engineQueue.length - 1; index >= 0; index--) {
     const queued = engineQueue[index];
     if (queued.client === client && (queued.seq ?? 0) < seq) {
+      clearTimeout(queued.queueTimer);
       queued.resolve(null);
       engineQueue.splice(index, 1);
     }
@@ -283,24 +345,30 @@ function onEngineLine(rawLine) {
   if (line === "readyok") {
     engineReady = true;
     clearTimeout(readyTimer);
-    if (isMaia(engineKind) && !maiaLoaded) {
-      // lc0 answers readyok before its network is ready; its very first
-      // search can return a garbage move. Run one search and discard it.
+    if (!isMaia(engineKind) && !isMaia3(engineKind)) {
+      engineFailures = 0;
+      firstFailureAt = 0;
+      restartDelay = 1000;
+    }
+    if ((isMaia(engineKind) || isMaia3(engineKind)) && !modelLoaded) {
+      // Both loaders answer readyok before the network/model is ready. Run
+      // one search and discard it so the first real hint is stable.
+      const maia3 = isMaia3(engineKind);
       maiaWarmup = true;
       sendEngine("setoption name MultiPV value 1");
       sendEngine("position startpos");
-      sendEngine("go nodes 1");
+      sendEngine(maia3 ? "go" : "go nodes 1");
       clearTimeout(warmupTimer);
       warmupTimer = setTimeout(() => {
         if (maiaWarmup) {
-          console.error("Maia warmup timed out - restarting engine");
+          console.error(`${engineKind} warmup timed out - restarting engine`);
           try {
             engineProcess?.kill("SIGKILL");
           } catch {
             // already gone
           }
         }
-      }, 20000);
+      }, maia3 ? 180000 : 20000);
     } else {
       drainEngine();
     }
@@ -313,7 +381,10 @@ function onEngineLine(rawLine) {
   if (line.startsWith("bestmove")) {
     if (maiaWarmup) {
       maiaWarmup = false;
-      maiaLoaded = true;
+      modelLoaded = true;
+      engineFailures = 0;
+      firstFailureAt = 0;
+      restartDelay = 1000;
       clearTimeout(warmupTimer);
       drainEngine();
       return;
@@ -359,9 +430,20 @@ function readEngineInfo(search, line) {
 
 function drainEngine() {
   if (!engineReady || engineSearch || !engineQueue.length) return;
-  if (isMaia(engineKind) && !maiaLoaded) return;
-  engineSearch = engineQueue.shift();
-  const search = engineSearch;
+  if ((isMaia(engineKind) || isMaia3(engineKind)) && !modelLoaded) return;
+  let search = null;
+  while (engineQueue.length) {
+    const next = engineQueue.shift();
+    clearTimeout(next.queueTimer);
+    if (next.aborted || next.state?.aborted) {
+      next.resolve(null);
+      continue;
+    }
+    search = next;
+    break;
+  }
+  if (!search) return;
+  engineSearch = search;
   if (process.env.KIBITZ_DEBUG) {
     console.log(
       `go engine=${engineKind} depth=${search.depth} multipv=${search.multipv} client=${search.client || "-"} seq=${search.seq}`
@@ -403,9 +485,40 @@ function drainEngine() {
   }, SEARCH_TIMEOUT_MS + 5000);
 }
 
-function search(fen, depth, multipv = 1, client = "", seq = 0, elo = 1500, temperature = 0, topP = 1) {
+function search(fen, depth, multipv = 1, client = "", seq = 0, elo = 1500, temperature = 0, topP = 1, state = {}) {
   return new Promise((resolve) => {
-    engineQueue.push({ fen, depth, multipv, client, seq, elo, temperature, topP, lines: {}, resolve });
+    if (state.aborted) {
+      resolve(null);
+      return;
+    }
+    if (engineQueue.length >= MAX_QUEUE) {
+      resolve({ busy: true });
+      return;
+    }
+    const entry = {
+      fen,
+      depth,
+      multipv,
+      client,
+      seq,
+      elo,
+      temperature,
+      topP,
+      state,
+      lines: {},
+      aborted: false,
+      resolve,
+    };
+    state.entry = entry;
+    entry.queueTimer = setTimeout(() => {
+      entry.aborted = true;
+      if (engineSearch === entry) {
+        entry.cancelled = true;
+        sendEngine("stop");
+      }
+      entry.resolve(null);
+    }, 30000);
+    engineQueue.push(entry);
     drainEngine();
   });
 }
@@ -475,9 +588,25 @@ function playableFen(fen) {
 
 /* Hint API */
 
-async function buildHint(url, headers = {}) {
-  const depth = Math.min(18, Math.max(6, Number(url.searchParams.get("depth")) || 12));
-  const multipv = Math.min(5, Math.max(1, Number(url.searchParams.get("multipv")) || 3));
+function intParam(params, name, fallback, min, max) {
+  const raw = params.get(name);
+  if (raw === null || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function numberParam(params, name, fallback, min, max) {
+  const raw = params.get(name);
+  if (raw === null || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+async function buildHint(url, headers = {}, state = {}) {
+  const depth = intParam(url.searchParams, "depth", 12, 6, 18);
+  const multipv = intParam(url.searchParams, "multipv", 3, 1, 5);
   if (process.env.KIBITZ_DEBUG) {
     console.log(`hint depth=${depth} multipv=${multipv} client=${headers["x-kibitz-client"] || "-"} seq=${headers["x-kibitz-seq"] || 0}`);
   }
@@ -486,13 +615,13 @@ async function buildHint(url, headers = {}) {
   const movesParam = url.searchParams.get("moves");
   const fenParam = url.searchParams.get("fen");
   try {
-    if (movesParam) {
+    if (movesParam !== null) {
       const game = new Chess();
       for (const san of movesParam.split(",").filter(Boolean)) {
         try {
           game.move(san);
         } catch {
-          break; // stop at the first move that does not replay
+          return { error: "invalid position" };
         }
       }
       fen = game.fen();
@@ -505,13 +634,9 @@ async function buildHint(url, headers = {}) {
     return { error: "invalid position" };
   }
 
-  const engineParam = url.searchParams.get("engine");
-  if (engineParam && (ENGINE_BUILD[engineParam] || isMaia(engineParam) || isMaia3(engineParam))) {
-    switchEngine(engineParam);
-  }
-  const elo = Math.min(5000, Math.max(0, Number(url.searchParams.get("elo")) || 1500));
-  const temperature = Math.min(2, Math.max(0, Number(url.searchParams.get("temperature")) || 0));
-  const topP = Math.min(1, Math.max(0.05, Number(url.searchParams.get("topP")) || 1));
+  const elo = intParam(url.searchParams, "elo", 1500, 0, 5000);
+  const temperature = numberParam(url.searchParams, "temperature", 0, 0, 2);
+  const topP = numberParam(url.searchParams, "topP", 1, 0.05, 1);
 
   if (process.env.KIBITZ_DEBUG) {
     console.log(
@@ -519,17 +644,36 @@ async function buildHint(url, headers = {}) {
     );
   }
   if (!playableFen(fen)) return { error: "invalid position" };
+
+  const board = new Chess(fen);
+  const turn = board.turn();
+  if (board.isGameOver()) {
+    return {
+      fen,
+      turn,
+      depth,
+      engine: engineKind,
+      terminal: board.isCheckmate() ? "checkmate" : board.isStalemate() ? "stalemate" : "draw",
+      best: null,
+      lines: [],
+      eval: null,
+    };
+  }
+
+  const stochastic = isMaia3(engineKind) && temperature > 0;
   const maia3Key = isMaia3(engineKind) ? `${elo}|${temperature}|${topP}` : "";
   const key = `${fen}|${depth}|${multipv}|${engineKind}|${maia3Key}`;
-  if (hintCache.has(key)) return hintCache.get(key);
+  if (!stochastic && hintCache.has(key)) return hintCache.get(key);
 
   const client = String(headers["x-kibitz-client"] || "").slice(0, 64);
   const seq = Number(headers["x-kibitz-seq"]) || 0;
   supersede(client, seq);
+  if (state.aborted) return { cancelled: true };
 
-  const result = await search(fen, depth, multipv, client, seq, elo, temperature, topP);
+  const result = await search(fen, depth, multipv, client, seq, elo, temperature, topP, state);
+  if (state.aborted) return { cancelled: true };
+  if (result?.busy) return { error: "server busy", busy: true };
   if (!result) return { cancelled: true };
-  const turn = new Chess(fen).turn();
 
   const lines = (result?.lines ?? [])
     .map((slot) => describeLine(fen, slot, turn))
@@ -560,14 +704,17 @@ async function buildHint(url, headers = {}) {
     depth,
     engine: engineKind,
     ...(isMaia3(engineKind) ? { elo, temperature, topP } : {}),
+    ...(stochastic ? { stochastic: true } : {}),
     best: lines[0] ?? null,
     lines,
     eval: lines[0] ? { cp: lines[0].cp, mate: lines[0].mate, whitePovCp: lines[0].whitePovCp, whitePovMate: lines[0].whitePovMate, text: lines[0].text } : null,
   };
 
-  hintCache.set(key, payload);
-  if (hintCache.size > HINT_CACHE_LIMIT) {
-    hintCache.delete(hintCache.keys().next().value);
+  if (!stochastic) {
+    hintCache.set(key, payload);
+    if (hintCache.size > HINT_CACHE_LIMIT) {
+      hintCache.delete(hintCache.keys().next().value);
+    }
   }
   return payload;
 }
@@ -621,22 +768,69 @@ const types = {
   ".txt": "text/plain; charset=utf-8",
 };
 
+const ALLOWED_ORIGINS = new Set([
+  "https://lichess.org",
+  "https://www.chess.com",
+  "https://chess.com",
+  `http://localhost:${port}`,
+  `http://127.0.0.1:${port}`,
+]);
+const STATIC_FILES = new Set(["/index.html", "/app.js", "/engine.js", "/coach.js", "/styles.css"]);
+const STATIC_PREFIXES = [
+  "/assets/",
+  "/extension/",
+  "/node_modules/chess.js/",
+  "/node_modules/cm-chessboard/",
+  "/node_modules/stockfish/",
+];
+
+function originAllowed(origin) {
+  if (!origin) return true;
+  return ALLOWED_ORIGINS.has(origin) || origin.startsWith("chrome-extension://");
+}
+
+function staticAllowed(file) {
+  return STATIC_FILES.has(file) || STATIC_PREFIXES.some((prefix) => file.startsWith(prefix));
+}
+
+function clientHeader(req) {
+  return Boolean(String(req.headers["x-kibitz-client"] || "").trim());
+}
+
 const server = http.createServer(async (req, res) => {
-  res.setHeader("access-control-allow-origin", "*");
-  res.setHeader("access-control-allow-headers", "content-type, x-kibitz-client, x-kibitz-seq");
-  res.setHeader("access-control-allow-private-network", "true");
-  res.setHeader("access-control-max-age", "600");
-
-  if (req.method === "OPTIONS") {
-    res.writeHead(204).end();
-    return;
-  }
-
   let url;
   try {
     url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   } catch {
     res.writeHead(400, { "content-type": "text/plain" }).end("bad request");
+    return;
+  }
+
+  if (url.pathname.startsWith("/api/")) {
+    if (!originAllowed(req.headers.origin)) {
+      res.writeHead(403, { "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "origin not allowed" }));
+      return;
+    }
+    if (req.headers.origin) {
+      res.setHeader("access-control-allow-origin", req.headers.origin);
+      res.setHeader("vary", "Origin");
+      res.setHeader("access-control-allow-private-network", "true");
+    }
+    res.setHeader(
+      "access-control-allow-headers",
+      "content-type, cache-control, pragma, x-kibitz-client, x-kibitz-seq"
+    );
+    res.setHeader("access-control-allow-methods", "GET, OPTIONS");
+    res.setHeader("access-control-max-age", "600");
+  }
+
+  if (req.method === "OPTIONS") {
+    if (url.pathname.startsWith("/api/")) {
+      res.writeHead(204).end();
+    } else {
+      res.writeHead(204).end();
+    }
     return;
   }
 
@@ -679,8 +873,13 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/engine") {
+    if (!clientHeader(req)) {
+      res.writeHead(403, { "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "client header required" }));
+      return;
+    }
     const name = url.searchParams.get("name");
-    const valid = name && (ENGINE_BUILD[name] || isMaia(name) || isMaia3(name));
+    const valid = Boolean(name) && isEngine(name);
     const available = valid ? engineAvailable(name) : false;
     if (valid && available) switchEngine(name);
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -698,15 +897,37 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/hint") {
+    if (!clientHeader(req)) {
+      res.writeHead(403, { "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "client header required" }));
+      return;
+    }
+    const state = { aborted: false, entry: null };
+    req.on("close", () => {
+      if (res.writableEnded) return;
+      state.aborted = true;
+      const entry = state.entry;
+      if (!entry) return;
+      entry.aborted = true;
+      clearTimeout(entry.queueTimer);
+      if (engineSearch === entry) {
+        entry.cancelled = true;
+        sendEngine("stop");
+      }
+      entry.resolve(null);
+    });
     try {
-      const payload = await buildHint(url, req.headers);
-      const cacheable = !payload.error && !payload.cancelled;
-      res.writeHead(payload.error ? 400 : 200, {
+      const payload = await buildHint(url, req.headers, state);
+      if (state.aborted) return;
+      const cacheable = !payload.error && !payload.cancelled && !payload.stochastic;
+      const status = payload.busy ? 503 : payload.error ? 400 : 200;
+      res.writeHead(status, {
         "content-type": "application/json; charset=utf-8",
         "cache-control": cacheable ? "public, max-age=3600" : "no-store",
       });
       res.end(JSON.stringify(payload));
     } catch (error) {
+      if (state.aborted) return;
       console.error("hint failed", error);
       res.writeHead(500, { "content-type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ error: "engine error" }));
@@ -721,11 +942,13 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(400, { "content-type": "text/plain" }).end("bad request");
     return;
   }
+  if (file === "/") file = "/index.html";
   if (file.endsWith("/")) file += "index.html";
-  const full = path.join(root, path.normalize(file));
+  const normalized = path.normalize(file);
+  const full = path.join(root, normalized);
 
-  if (!full.startsWith(root + path.sep)) {
-    res.writeHead(403).end("forbidden");
+  if (!full.startsWith(root + path.sep) || !staticAllowed(normalized)) {
+    res.writeHead(404, { "content-type": "text/plain" }).end("not found");
     return;
   }
 
@@ -741,13 +964,41 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+function stopEngine() {
+  const proc = engineProcess;
+  engineProcess = null;
+  clearTimeout(readyTimer);
+  clearTimeout(warmupTimer);
+  clearTimeout(restartTimer);
+  try {
+    proc?.kill("SIGKILL");
+  } catch {
+    // already gone
+  }
+}
+
+server.on("error", (error) => {
+  console.error("server error:", error?.message || error);
+  stopEngine();
+  process.exit(1);
+});
+
 server.listen(port, "127.0.0.1", () => {
   console.log(`Kibitz on http://localhost:${port}`);
 });
 
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    stopEngine();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 1000).unref();
+  });
+}
+
 process.on("uncaughtException", (error) => {
   console.error("uncaught exception:", error);
-  failEngine();
+  stopEngine();
+  process.exit(1);
 });
 
 process.on("unhandledRejection", (error) => {
