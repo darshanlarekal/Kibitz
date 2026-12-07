@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Kibitz",
-  "version": "0.8.4",
+  "version": "0.9.0",
   "minimum_chrome_version": "103",
   "description": "Best-move arrows for lichess and chess.com, powered by local chess engines.",
+  "homepage_url": "https://github.com/darshanlarekal/Kibitz",
   "permissions": ["storage"],
   "background": {
     "service_worker": "background.js"

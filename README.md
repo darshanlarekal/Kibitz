@@ -36,6 +36,7 @@
 ## Contents
 
 - [What you get](#what-you-get)
+- [Install a release](#install-a-release)
 - [Quick start](#quick-start)
 - [Engines](#engines)
 - [Settings](#settings)
@@ -44,6 +45,8 @@
 - [chess.com](#chesscom)
 - [Troubleshooting](#troubleshooting)
 - [Hint API](#hint-api)
+- [Privacy](#privacy)
+- [Changelog](#changelog)
 - [Disclaimer](#disclaimer)
 - [Contributing](#contributing)
 - [License](#license)
@@ -59,6 +62,27 @@
 - Separate board readers for lichess and chess.com.
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
+- Chromium 103+ and Firefox 140+ from the same extension code.
+
+---
+
+## Install a release
+
+Download the latest release from
+[GitHub Releases](https://github.com/darshanlarekal/Kibitz/releases) and read
+the [0.9.0 release notes](docs/releases/0.9.0.md).
+
+1. Set up the server with the [quick start](#quick-start) or
+   [manual setup](#manual-setup).
+2. Chromium: extract `kibitz-chromium-<version>.zip`, open
+   `chrome://extensions`, turn on Developer mode, and load the folder.
+3. Firefox: open `kibitz-firefox-<version>.xpi` and approve the signed
+   install. For a local build, load `dist/firefox/manifest.json` from
+   `about:debugging#/runtime/this-firefox`.
+4. Open lichess or chess.com and refresh the page.
+
+Release files are listed in `SHA256SUMS.txt`; verify them with
+`sha256sum -c SHA256SUMS.txt`.
 
 ---
 
@@ -78,7 +102,7 @@
    asks.
 
 The setup script is the recommended path. It checks the machine, installs
-dependencies, builds both content scripts, and can add the Maia engines. It
+dependencies, builds both browser packages, and can add the Maia engines. It
 never uses root and does not load the extension for you, because that last
 step happens in the browser. `npm run setup` runs the same script.
 
@@ -92,7 +116,7 @@ Core:
   server and extension are portable, but the one-command installer targets
   Linux. Developed on EndeavourOS and Arch.
 - Node 18 or newer, with npm.
-- A Chromium browser such as Helium or Chrome, or Firefox 140 or newer.
+- Chromium 103+ (Helium, Chrome, or a compatible browser), or Firefox 140+.
 - Port `4173` free.
 - Network access for `npm install`.
 
@@ -195,6 +219,24 @@ run `npm run build:packages`, press reload on the Kibitz card, and refresh the
 site. For Firefox, reload the temporary add-on.
 
 The standalone coach board is at http://localhost:4173 after `npm start`.
+
+### Signing the Firefox build
+
+Create an AMO API key and secret in the
+[Firefox developer hub](https://addons.mozilla.org/developers/addons), then
+export them in your shell:
+
+```
+export WEB_EXT_API_KEY="..."
+export WEB_EXT_API_SECRET="..."
+npm run sign:firefox
+```
+
+The script builds both packages, submits the Firefox folder to AMO as an
+unlisted add-on, renames the signed file to
+`dist/kibitz-firefox-<version>.xpi`, and refreshes `dist/SHA256SUMS.txt`.
+The API secret is read from the environment and is never written to the
+repository.
 
 ---
 
@@ -493,6 +535,7 @@ and it also supports chess.com.
 - `scripts/package-utils.mjs` - shared browser package staging.
 - `scripts/checksums.mjs` - writes `dist/SHA256SUMS.txt`.
 - `scripts/sign-firefox.sh` - signs the Firefox build through AMO.
+- `.github/workflows/ci.yml` - tests, packages, lints, and uploads artifacts.
 - `scripts/setup.sh` - interactive installer and doctor.
 - `scripts/setup-maia.sh` - lc0 and Maia 1 setup.
 - `scripts/setup-maia3.sh` - Python and Maia 3 setup.
@@ -501,6 +544,9 @@ and it also supports chess.com.
   gitignored.
 - `assets/` - logo, mark, and the demo GIF.
 - `LICENSE` - MIT.
+- `PRIVACY.md` - local-only data policy.
+- `CHANGELOG.md` - release history.
+- `docs/releases/` - release notes.
 - `DISCLAIMER.md` - fair play and liability notice.
 - `CONTRIBUTING.md` - development and pull request guide.
 - `THIRD_PARTY.md` - engine and asset licenses.
@@ -514,10 +560,10 @@ and it also supports chess.com.
 After changing the overlay or a driver:
 
 ```
-npm run build:ext
+npm run build:packages
 ```
 
-That writes `extension/content.js` and `extension/chesscom-content.js`. Reload
+That writes the generated content scripts and both browser packages. Reload
 the extension and refresh the site.
 
 The setup scripts are idempotent. The doctor changes nothing and is safe to
@@ -529,14 +575,29 @@ run at any time:
 
 ---
 
-## Next steps
+## Roadmap
 
-- Move verdicts for your own moves on lichess and chess.com.
-- A hotkey to hide the overlay.
-- A one-line reason for the top move (capture, check, fork, hanging piece).
-- Low-time mode that reduces depth automatically.
-- Threat hints for the opponent's best reply.
-- Copy FEN and open the position in analysis.
+- `0.9.1`: overlay hotkeys and low-time adaptive depth.
+- `0.10.0`: optional LLM coaching with memory and study guides.
+- Later: move verdicts, threat hints, and one-line move reasons.
+
+LLM coaching is not part of 0.9.0. It will be opt-in and will not run during
+a live game.
+
+---
+
+## Privacy
+
+Kibitz has no accounts, telemetry, analytics, or remote Kibitz service. Board
+positions are sent only to the local server at `127.0.0.1:4173` and are
+processed by engines on the same machine. Settings stay in browser storage.
+Read [PRIVACY.md](PRIVACY.md) for the full policy.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for the release history and
+[the 0.9.0 release notes](docs/releases/0.9.0.md) for install and known
+limitations.
 
 ---
 
@@ -564,7 +625,7 @@ Before opening a pull request:
 
 ```
 ./scripts/setup.sh --verify
-npm run build:ext
+npm run build:packages
 ```
 
 Test a lichess analysis board and a chess.com bot game. Keep the two site

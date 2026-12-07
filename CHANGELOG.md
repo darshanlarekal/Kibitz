@@ -1,0 +1,96 @@
+# Changelog
+
+All notable changes to Kibitz are documented here. The project follows
+[Semantic Versioning](https://semver.org/).
+
+## [0.9.0] - 2026-12-07
+
+First public release. Kibitz is a local chess coach for lichess and chess.com,
+with Stockfish, Maia 1, and Maia 3 running on the user's machine.
+
+### Added
+
+- Firefox 140+ support, including a Gecko manifest, AMO package, and
+  `data_collection_permissions: none`.
+- A shared extension background relay for hints, engine switching, and engine
+  lists. This is required because Firefox blocks localhost requests from
+  content scripts.
+- Clean Chromium and Firefox packages, versioned zips, and
+  `dist/SHA256SUMS.txt`.
+- `npm run sign:firefox` for unlisted AMO signing.
+- CI that runs the tests, builds both browser packages, writes checksums, runs
+  `web-ext lint`, and uploads artifacts.
+- An optional Firefox site-access prompt in the popup.
+- Ranked arrows, win odds, eval scores, and a draggable K panel.
+- Stockfish Lite and Full, Maia 1 (1100 to 1900), and Maia 3 (5M, 23M, 79M).
+- Maia 3 rating, temperature, and Top P controls that can be changed without
+  restarting the engine.
+- Separate lichess and chess.com board readers.
+- Copy FEN, Open analysis, board flips, opponent hints, and finished-game
+  review.
+- A standalone local coach board at `http://localhost:4173`.
+
+### Changed
+
+- Extension settings use callback-form `chrome.storage`, which works in both
+  Firefox and Chromium.
+- Content scripts send local API requests through the extension background
+  instead of fetching `127.0.0.1` directly.
+- The Chromium manifest requires Chrome 103 or newer.
+- Setup builds both browser packages.
+- The Firefox build targets Firefox 140+ on desktop.
+
+### Fixed
+
+- Invalid move lists are rejected instead of analyzing a truncated position.
+- Checkmate, stalemate, and drawn positions return a terminal payload instead
+  of retrying.
+- Hidden last-move squares no longer corrupt the FEN.
+- Transient, invalid, and unsupported positions no longer request hints or
+  loop forever.
+- In-flight hints are invalidated when the position, turn, or board changes.
+- Board flips redraw the arrows and re-evaluate Auto color.
+- chess.com FEN setup positions and move lists are read correctly, and color
+  memory uses the real live or daily game ID.
+- Engine changes are synchronized once per config change instead of on every
+  hint.
+- Maia engines no longer run duplicate quick and deep searches, and stochastic
+  Maia 3 results are not cached.
+- Popup engine state recovers after server startup or restart.
+- Maia downloads validate the HTTP response and gzip contents.
+- `EADDRINUSE` exits nonzero and cleans up the child engine.
+- The generated bundles and manifest version are checked before packaging.
+
+### Security
+
+- `/api/hint` and `/api/engine` require an `x-kibitz-client` header.
+- API origins are limited to lichess, chess.com, and browser extensions.
+- Static file serving is allowlisted; `.git`, engines, and server source are
+  not exposed.
+- The hint queue is bounded and expires, and aborted work is dropped.
+- The background relay only accepts local API paths, forwards only Kibitz
+  headers, caps response size and timeout, and aborts superseded requests.
+
+### Known limitations
+
+- Standard chess only. Chess960, Horde, Crazyhouse, and other variants show an
+  unsupported-position chip.
+- The setup script targets Linux. The Node server and extensions are portable,
+  and a manual Stockfish-only setup works on other systems.
+- Auto color follows the board orientation on analysis pages. Set Coach to
+  White or Black if you keep the opponent at the bottom.
+- Live lichess castling rights still use the home-square heuristic when a king
+  or rook moved and returned. Analysis FEN and chess.com move lists are exact.
+- The engine choice is global to the local server. Multiple browser profiles
+  share it.
+- Two tabs changing different settings at the same instant can overwrite each
+  other's full config snapshot.
+- Sideloaded Chromium builds and temporary Firefox add-ons do not auto-update.
+- Firefox needs a signed XPI for a normal install.
+
+### Deferred
+
+- Overlay hotkeys and low-time adaptive depth: `0.9.1`.
+- LLM coaching with memory and study guides: `0.10.0`.
+
+[0.9.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.0

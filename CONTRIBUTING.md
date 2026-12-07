@@ -27,6 +27,13 @@ The doctor is safe to run at any time:
 ./scripts/setup.sh --verify
 ```
 
+Run the local checks before opening a pull request:
+
+```
+npm test
+npm run build:packages
+```
+
 ## Structure
 
 - `server.js` runs the static server and the hint API. It launches Stockfish,

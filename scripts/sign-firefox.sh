@@ -12,7 +12,7 @@ cd "$ROOT"
 npm run build:packages
 rm -f dist/*.xpi
 
-npx --yes web-ext sign \
+npx --yes web-ext@10.9.0 sign \
   --source-dir dist/firefox \
   --artifacts-dir dist \
   --channel unlisted \

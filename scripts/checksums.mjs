@@ -2,10 +2,14 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { distDir } from "./package-utils.mjs";
+import { distDir, readProject } from "./package-utils.mjs";
 
+const { manifest } = await readProject();
 const names = (await readdir(distDir))
-  .filter((name) => /^kibitz-(chromium|firefox)-.+\.(zip|xpi)$/.test(name))
+  .filter((name) => {
+    if (!/^kibitz-(chromium|firefox)-.+\.(zip|xpi)$/.test(name)) return false;
+    return name.includes(`-${manifest.version}.`);
+  })
   .sort();
 
 if (!names.length) {

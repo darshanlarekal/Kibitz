@@ -1,0 +1,48 @@
+# Privacy
+
+Kibitz is local-first. It has no accounts, telemetry, analytics, advertising,
+or remote Kibitz service.
+
+## What stays on your machine
+
+- Board positions and move lists are read by the browser extension and sent
+  only to the local Kibitz server at `http://127.0.0.1:4173`.
+- The server passes positions to engines running on the same machine:
+  Stockfish, lc0, or Maia 3.
+- Engine settings, depth, color, and panel position are stored in browser
+  extension storage. The overlay also keeps a copy in the site's
+  `localStorage` so it can load quickly. Kibitz does not sync these settings
+  to a server.
+- Kibitz 0.9.0 does not store game history, build a player profile, or send
+  games to an AI provider.
+
+## Network requests
+
+- The extension talks only to `127.0.0.1` and `localhost` on port `4173`.
+- **Copy FEN** writes the current position to your clipboard.
+- **Open analysis** opens `lichess.org` in a new tab when you click it.
+- The setup scripts download engines and model weights from their upstream
+  projects. Those requests are setup downloads, not telemetry.
+- The standalone coach board runs locally at `http://localhost:4173`.
+
+## Browser permissions
+
+- `storage`: save Kibitz settings.
+- Access to lichess.org and chess.com: read the board and draw the overlay.
+- Access to localhost: reach the Kibitz server.
+- Firefox may ask for site access. The popup can request it if it was not
+  granted during installation.
+
+## Future features
+
+Optional LLM coaching is planned for a later release. If it ships, it will be
+off by default, require an explicit opt-in, use a local provider by default,
+and disclose exactly what leaves the machine before any request is made.
+Kibitz 0.9.0 does not include that feature.
+
+## Contact
+
+Questions or concerns: open an issue at
+https://github.com/darshanlarekal/Kibitz/issues.
+
+Effective date: 2026-12-07.

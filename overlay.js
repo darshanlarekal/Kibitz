@@ -5,7 +5,7 @@
   const NS = "http://www.w3.org/2000/svg";
   const CONFIG_KEY = "kibitz.overlay.config";
   const CONFIG_STORAGE_KEY = "kibitz.config";
-  const BUILD = "0.8.4";
+  const BUILD = "0.9.0";
 
   globalThis.__kibitzOverlay?.destroy();
 
