@@ -8,7 +8,7 @@ const { manifest } = await readProject();
 const names = (await readdir(distDir))
   .filter((name) => {
     if (!/^kibitz-(chromium|firefox)-.+\.(zip|xpi)$/.test(name)) return false;
-    return name.includes(`-${manifest.version}.`);
+    return name.includes(`-${manifest.version}.`) || name.includes(`-${manifest.version}-`);
   })
   .sort();
 
