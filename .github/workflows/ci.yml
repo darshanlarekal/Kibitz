@@ -13,7 +13,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object format. Fetch by ref name instead
+      # of letting checkout resolve a pull-request merge SHA.
+      - name: Checkout
+        shell: bash
+        run: |
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            git fetch --depth=1 origin "refs/pull/${{ github.event.pull_request.number }}/head"
+          else
+            git fetch --depth=1 origin "${GITHUB_REF_NAME}"
+          fi
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 20
