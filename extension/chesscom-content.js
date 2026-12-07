@@ -559,6 +559,12 @@
         transition:width .25s ease; }
       .kibitz-odds-legend { display:flex; justify-content:space-between; font:500 11px/1 system-ui, sans-serif; color:#a89c86; }
       .kibitz-odds-legend b { color:#f1e8d5; font-weight:600; }
+      .kibitz-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+      .kibitz-btn { display:inline-flex; align-items:center; justify-content:center; padding:5px 6px; border-radius:5px;
+        border:1px solid #463d2e; background:#1b1710; color:#f1e8d5; font:500 11px/1.2 system-ui, sans-serif;
+        text-decoration:none; cursor:pointer; }
+      .kibitz-btn:hover { border-color:#d9a84e; color:#d9a84e; }
+      .kibitz-btn:disabled { opacity:.45; cursor:not-allowed; }
       .kibitz-build { font:500 10px/1.2 system-ui, sans-serif; color:#a89c86; text-align:right; letter-spacing:.02em; }
     `;
     document.head.appendChild(style);
@@ -737,6 +743,10 @@
         <option value="auto">Auto</option><option value="white">White</option><option value="black">Black</option>
       </select></div>
       <div class="kibitz-row"><label for="kibitz-depth">Depth</label><select id="kibitz-depth"></select></div>
+      <div class="kibitz-actions">
+        <button type="button" class="kibitz-btn" id="kibitz-copy-fen">Copy FEN</button>
+        <a class="kibitz-btn" id="kibitz-open-analysis" href="https://lichess.org/analysis" target="_blank" rel="noreferrer">Open analysis</a>
+      </div>
       <div class="kibitz-build">Kibitz v${BUILD}</div>`;
 
     let suppressClick = false;
@@ -783,6 +793,25 @@
       const elo = Number(event.target.value);
       if (Number.isFinite(elo) && elo >= 0) applyConfig({ maia3Elo: elo });
     });
+    let copyTimer = null;
+    const copyFenBtn = panel.querySelector("#kibitz-copy-fen");
+    const analysisLink = panel.querySelector("#kibitz-open-analysis");
+    const syncPositionActions = () => {
+      const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
+      copyFenBtn.disabled = !fen;
+      analysisLink.href = fen ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}` : "https://lichess.org/analysis";
+    };
+    copyFenBtn.addEventListener("click", () => {
+      const fen = globalThis.__kibitzDriver?.currentFen?.();
+      if (!fen) return;
+      navigator.clipboard?.writeText(fen).then(() => {
+        copyFenBtn.textContent = "Copied";
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
+      }).catch(() => {});
+    });
+    analysisLink.addEventListener("pointerdown", syncPositionActions);
+    analysisLink.addEventListener("focus", syncPositionActions);
 
     container.append(button, panel);
     applyUiPosition(container);
@@ -816,6 +845,13 @@
         }).join("");
       }
       maia3Elo.value = String(config.maia3Elo || 1500);
+    }
+    const copyFenBtn = panel.querySelector("#kibitz-copy-fen");
+    const analysisLink = panel.querySelector("#kibitz-open-analysis");
+    if (copyFenBtn && analysisLink) {
+      const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
+      copyFenBtn.disabled = !fen;
+      analysisLink.href = fen ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}` : "https://lichess.org/analysis";
     }
     const select = panel.querySelector("#kibitz-depth");
     select.disabled = maia;
@@ -1051,27 +1087,11 @@
     });
   }
 
-  async function tick() {
+  function resolveQuery() {
     const overlay = globalThis.__kibitzOverlay;
-    if (!overlay) return status("no-overlay");
-    if (document.hidden) return status("hidden");
-
-    const config = overlay.config;
+    if (!overlay) return null;
     const position = overlay.position();
-    if (!position) {
-      overlay.clear();
-      lastDrawn = null;
-      lastKey = "";
-      // The board can exist while the position is briefly unreadable (page
-      // still rendering, piece animation). Keep checking instead of waiting
-      // for the next move.
-      if (document.querySelector("wc-chess-board, chess-board")) retry();
-      return status("no-position");
-    }
-
-    // Mid-drag or mid-animation: the board was not settled, check again soon.
-    if (position.transient) retry();
-
+    if (!position) return null;
     const query = position.fen ? { fen: position.fen } : { moves: position.moves };
     const clockTurn = turnFromClock();
     if (clockTurn && query.fen) {
@@ -1082,7 +1102,36 @@
         query.fen = parts.join(" ");
       }
     }
-    const turn = clockTurn || turnOf(query);
+    return { position, query, turn: clockTurn || turnOf(query) };
+  }
+
+  function currentFen() {
+    return resolveQuery()?.query?.fen || null;
+  }
+
+  async function tick() {
+    const overlay = globalThis.__kibitzOverlay;
+    if (!overlay) return status("no-overlay");
+    if (document.hidden) return status("hidden");
+
+    const config = overlay.config;
+    const resolved = resolveQuery();
+    if (!resolved) {
+      overlay.clear();
+      lastDrawn = null;
+      lastKey = "";
+      // The board can exist while the position is briefly unreadable (page
+      // still rendering, piece animation). Keep checking instead of waiting
+      // for the next move.
+      if (document.querySelector("wc-chess-board, chess-board")) retry();
+      return status("no-position");
+    }
+    const { position, query, turn } = resolved;
+
+    // Mid-drag or mid-animation: the board was not settled, check again soon.
+    if (position.transient) retry();
+
+    const clockTurn = turnFromClock();
     const engine = typeof config.engine === "string" && config.engine ? config.engine : "lite";
     const elo = Number(config.maia3Elo) || 1500;
     const temperature = Number(config.maia3Temp) || 0;
@@ -1216,8 +1265,15 @@
     if (!document.hidden) schedule();
   });
 
+  if (globalThis.chrome?.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.type === "kibitz:getFen") sendResponse({ fen: currentFen() });
+    });
+  }
+
   globalThis.__kibitzDriver = {
     tick,
+    currentFen,
     refresh: () => {
       lastKey = "";
       schedule();

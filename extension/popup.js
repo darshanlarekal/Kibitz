@@ -36,10 +36,14 @@
   const colorSelect = $("color");
   const opponentInput = $("opponent");
   const versionLabel = $("version");
+  const copyFenBtn = $("copy-fen");
+  const openAnalysisLink = $("open-analysis");
 
   let config = { ...DEFAULTS };
   let healthTimer = null;
   let ensuring = null;
+  let activeFen = null;
+  let copyTimer = null;
 
   const isMaia = (kind) => String(kind).startsWith("maia-");
   const isMaia3 = (kind) => String(kind).startsWith("maia3-");
@@ -249,6 +253,16 @@
       config.showOpponent = opponentInput.checked;
       saveConfig();
     });
+    if (copyFenBtn) {
+      copyFenBtn.addEventListener("click", () => {
+        if (!activeFen) return;
+        navigator.clipboard?.writeText(activeFen).then(() => {
+          copyFenBtn.textContent = "Copied";
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
+        }).catch(() => {});
+      });
+    }
     if (storage && globalThis.chrome?.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== "local" || !changes[KEY]?.newValue) return;
@@ -263,10 +277,27 @@
     }
   }
 
+  function loadActiveFen() {
+    if (!globalThis.chrome?.tabs?.query || !globalThis.chrome?.tabs?.sendMessage) return;
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tabId = tabs?.[0]?.id;
+      if (!tabId) return;
+      chrome.tabs.sendMessage(tabId, { type: "kibitz:getFen" }, (res) => {
+        if (chrome.runtime.lastError || !res?.fen) return;
+        activeFen = res.fen;
+        if (copyFenBtn) copyFenBtn.disabled = false;
+        if (openAnalysisLink) {
+          openAnalysisLink.href = `https://lichess.org/analysis/${res.fen.replace(/ /g, "_")}`;
+        }
+      });
+    });
+  }
+
   async function init() {
     config = await loadConfig();
     render();
     bind();
+    loadActiveFen();
     await loadEngines();
     const data = await refreshHealth();
     if (data && (data.engine !== config.engine || !data.ready)) {

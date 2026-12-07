@@ -98,27 +98,11 @@
     });
   }
 
-  async function tick() {
+  function resolveQuery() {
     const overlay = globalThis.__kibitzOverlay;
-    if (!overlay) return status("no-overlay");
-    if (document.hidden) return status("hidden");
-
-    const config = overlay.config;
+    if (!overlay) return null;
     const position = overlay.position();
-    if (!position) {
-      overlay.clear();
-      lastDrawn = null;
-      lastKey = "";
-      // The board can exist while the position is briefly unreadable (page
-      // still rendering, piece animation). Keep checking instead of waiting
-      // for the next move.
-      if (document.querySelector("wc-chess-board, chess-board")) retry();
-      return status("no-position");
-    }
-
-    // Mid-drag or mid-animation: the board was not settled, check again soon.
-    if (position.transient) retry();
-
+    if (!position) return null;
     const query = position.fen ? { fen: position.fen } : { moves: position.moves };
     const clockTurn = turnFromClock();
     if (clockTurn && query.fen) {
@@ -129,7 +113,36 @@
         query.fen = parts.join(" ");
       }
     }
-    const turn = clockTurn || turnOf(query);
+    return { position, query, turn: clockTurn || turnOf(query) };
+  }
+
+  function currentFen() {
+    return resolveQuery()?.query?.fen || null;
+  }
+
+  async function tick() {
+    const overlay = globalThis.__kibitzOverlay;
+    if (!overlay) return status("no-overlay");
+    if (document.hidden) return status("hidden");
+
+    const config = overlay.config;
+    const resolved = resolveQuery();
+    if (!resolved) {
+      overlay.clear();
+      lastDrawn = null;
+      lastKey = "";
+      // The board can exist while the position is briefly unreadable (page
+      // still rendering, piece animation). Keep checking instead of waiting
+      // for the next move.
+      if (document.querySelector("wc-chess-board, chess-board")) retry();
+      return status("no-position");
+    }
+    const { position, query, turn } = resolved;
+
+    // Mid-drag or mid-animation: the board was not settled, check again soon.
+    if (position.transient) retry();
+
+    const clockTurn = turnFromClock();
     const engine = typeof config.engine === "string" && config.engine ? config.engine : "lite";
     const elo = Number(config.maia3Elo) || 1500;
     const temperature = Number(config.maia3Temp) || 0;
@@ -263,8 +276,15 @@
     if (!document.hidden) schedule();
   });
 
+  if (globalThis.chrome?.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.type === "kibitz:getFen") sendResponse({ fen: currentFen() });
+    });
+  }
+
   globalThis.__kibitzDriver = {
     tick,
+    currentFen,
     refresh: () => {
       lastKey = "";
       schedule();

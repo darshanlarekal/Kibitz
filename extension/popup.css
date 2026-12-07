@@ -248,10 +248,36 @@ input[type="checkbox"] {
 .foot {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
   padding: 10px 16px 12px;
   font-size: 10.5px;
   color: #a89c86;
+}
+
+.foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.foot-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: #d9a84e;
+  cursor: pointer;
+}
+
+.foot-btn:hover {
+  text-decoration: underline;
+}
+
+.foot-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: none;
 }
 
 .foot a {
