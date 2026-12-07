@@ -3,6 +3,32 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - Unreleased
+
+### Added
+
+- Overlay keyboard shortcuts: `H` hides or shows the whole overlay, `A`
+  toggles arrows, `P` opens or closes the K panel, and `R` re-samples Maia 3
+  when temperature is above 0.
+- Low-time adaptive depth for Stockfish: under 20 seconds the hint uses depth
+  8, and under 10 seconds it shows only the top move. Configured depth and
+  top-move count remain the ceiling.
+- A K-panel low-time indicator and a shortcut legend. The indicator shows the
+  remaining time and the active fallback.
+
+### Changed
+
+- Low-time Stockfish requests use a single depth-8 search instead of a quick
+  search followed by a deeper one, so the hint arrives before the clock runs
+  out.
+- Shortcuts ignore modifier keys, text inputs, selects, contenteditable
+  fields, and focused dialogs.
+
+### Notes
+
+- Firefox remains a temporary-add-on preview until the signed XPI is
+  available.
+
 ## [0.9.0] - 2026-12-07
 
 First public release. Kibitz is a local chess coach for lichess and chess.com,

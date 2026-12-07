@@ -5,13 +5,15 @@
   const NS = "http://www.w3.org/2000/svg";
   const CONFIG_KEY = "kibitz.overlay.config";
   const CONFIG_STORAGE_KEY = "kibitz.config";
-  const BUILD = "0.9.0";
+  const BUILD = "0.9.1";
 
   globalThis.__kibitzOverlay?.destroy();
 
   const defaults = { multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1 };
   let config = { ...defaults };
   let storageListener = null;
+  let uiHidden = false;
+  let arrowsHidden = false;
   try {
     config = { ...config, ...JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}") };
   } catch {
@@ -187,6 +189,41 @@
   // Auto takes the side from the board orientation. Opponent hints lifts it.
   function coachable(board, turn) {
     return turn === myColor(board) || Boolean(config.showOpponent);
+  }
+
+  function parseClockSeconds(text) {
+    const parts = String(text || "").trim().split(":").map((part) => Number(part));
+    if (!parts.length || parts.some((part) => !Number.isFinite(part))) return null;
+    if (parts.length === 1) return parts[0];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return null;
+  }
+
+  function clockSeconds(turn) {
+    const color = turn === "w" ? "white" : "black";
+    const clock = document.querySelector(`.rclock.rclock-${color}.running`);
+    if (!clock) return null;
+    return parseClockSeconds(clock.textContent);
+  }
+
+  function clockLabel(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  }
+
+  function lowTime(turn) {
+    if (String(config.engine || "").startsWith("maia")) return null;
+    const board = findBoard();
+    if (!board || turn !== myColor(board)) return null;
+    const seconds = clockSeconds(turn);
+    if (seconds === null || seconds >= 20) return null;
+    return {
+      seconds,
+      depth: Math.min(Number(config.depth) || 12, 8),
+      multiPv: seconds < 10 ? 1 : Number(config.multiPv) || 3,
+      mode: seconds < 10 ? "top1" : "depth8",
+    };
   }
 
   function analysisUrl(fen) {
@@ -658,6 +695,13 @@
       .kibitz-btn:hover { border-color:#d9a84e; color:#d9a84e; }
       .kibitz-btn:disabled { opacity:.45; cursor:not-allowed; }
       .kibitz-build { font:500 10px/1.2 system-ui, sans-serif; color:#a89c86; text-align:right; letter-spacing:.02em; }
+      .kibitz-clock-note { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#d9a84e; }
+      .kibitz-clock-note[hidden] { display:none; }
+      .kibitz-keys { font:500 9px/1.3 system-ui, sans-serif; color:#8a806d; letter-spacing:.01em; }
+      .kibitz-ui-hidden > .kibitz-toggle,
+      .kibitz-ui-hidden > .kibitz-panel,
+      .kibitz-ui-hidden > svg.kibitz-overlay,
+      .kibitz-arrows-hidden > svg.kibitz-overlay { display:none !important; }
     `;
     document.head.appendChild(style);
   }
@@ -690,6 +734,64 @@
       button.style.right = "auto";
     }
     positionPanel(container, button, panel);
+  }
+
+  function applyUiState(container) {
+    if (!container) return;
+    container.classList.toggle("kibitz-ui-hidden", uiHidden);
+    container.classList.toggle("kibitz-arrows-hidden", arrowsHidden);
+  }
+
+  function togglePanel(container = findBoard()?.parentElement) {
+    if (!container) return;
+    const button = container.querySelector(":scope > .kibitz-toggle");
+    const panel = container.querySelector(":scope > .kibitz-panel");
+    if (!button || !panel) return;
+    panel.hidden = !panel.hidden;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+    syncPanel();
+    applyUiPosition(container);
+  }
+
+  function toggleUiHidden() {
+    uiHidden = !uiHidden;
+    applyUiState(findBoard()?.parentElement);
+  }
+
+  function toggleArrows() {
+    arrowsHidden = !arrowsHidden;
+    applyUiState(findBoard()?.parentElement);
+  }
+
+  function isTypingTarget(node) {
+    return (
+      node instanceof Element &&
+      Boolean(node.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']"))
+    );
+  }
+
+  function onKeyDown(event) {
+    if (event.defaultPrevented || event.repeat || event.isComposing) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const active = document.activeElement;
+    if (isTypingTarget(event.target) || isTypingTarget(active)) return;
+    if (active?.closest?.("dialog[open], [role='dialog']")) return;
+    const key = String(event.key || "").toLowerCase();
+    if (key === "h") {
+      event.preventDefault();
+      toggleUiHidden();
+    } else if (key === "a") {
+      event.preventDefault();
+      toggleArrows();
+    } else if (key === "p") {
+      event.preventDefault();
+      togglePanel();
+    } else if (key === "r") {
+      if (String(config.engine || "").startsWith("maia3") && (Number(config.maia3Temp) || 0) > 0) {
+        event.preventDefault();
+        globalThis.__kibitzDriver?.refresh?.();
+      }
+    }
   }
 
   // The settings button can be dragged anywhere on the board; the panel
@@ -790,7 +892,7 @@
     button.className = "kibitz-toggle";
     button.type = "button";
     button.textContent = "K";
-    button.title = "Kibitz coach settings (drag to move)";
+    button.title = "Kibitz coach settings (drag to move; H hide, A arrows, P panel, R re-sample)";
     button.setAttribute("aria-label", "Kibitz coach settings");
     button.setAttribute("aria-expanded", "false");
 
@@ -881,6 +983,10 @@
     const depthSelect = make("select");
     depthSelect.id = "kibitz-depth";
 
+    const clockNote = make("p", "kibitz-clock-note");
+    clockNote.hidden = true;
+    const keysNote = make("div", "kibitz-keys", "H hide · A arrows · P panel · R re-sample");
+
     const actions = make("div", "kibitz-actions");
     const copyFenButton = make("button", "kibitz-btn", "Copy FEN");
     copyFenButton.type = "button";
@@ -900,6 +1006,8 @@
       makeRow("Opponent hints", "kibitz-opp", opponentInput),
       makeRow("Coach", "kibitz-color", colorSelect),
       makeRow("Depth", "kibitz-depth", depthSelect),
+      clockNote,
+      keysNote,
       actions,
       make("div", "kibitz-build", `Kibitz v${BUILD}`)
     );
@@ -922,10 +1030,7 @@
         suppressClick = false;
         return;
       }
-      panel.hidden = !panel.hidden;
-      button.setAttribute("aria-expanded", String(!panel.hidden));
-      syncPanel();
-      applyUiPosition(container);
+      togglePanel(container);
     });
     panel.querySelector(".kibitz-seg").addEventListener("click", (event) => {
       const target = event.target.closest("button[data-n]");
@@ -970,6 +1075,7 @@
 
     container.append(button, panel);
     applyUiPosition(container);
+    applyUiState(container);
     syncPanel();
   }
 
@@ -1019,6 +1125,18 @@
     }
     select.value = String(config.depth);
     void refreshEngineOptions();
+  }
+
+  function setLowTime(info) {
+    const note = document.querySelector(".kibitz-panel .kibitz-clock-note");
+    if (!note) return;
+    note.hidden = !info;
+    if (!info) {
+      note.textContent = "";
+      return;
+    }
+    const moves = info.multiPv === 1 ? " · 1 move" : "";
+    note.textContent = `Low time ${clockLabel(info.seconds)} · depth ${info.depth}${moves}`;
   }
 
   let engineOptionsAt = 0;
@@ -1072,6 +1190,7 @@
       ensureSvg(board.parentElement);
       ensureUi(board.parentElement);
     }
+    applyUiState(board.parentElement);
     if (config.uiPos) applyUiPosition(board.parentElement);
   }, 1000);
 
@@ -1079,7 +1198,9 @@
   if (initialBoard) {
     ensureSvg(initialBoard.parentElement);
     ensureUi(initialBoard.parentElement);
+    applyUiState(initialBoard.parentElement);
   }
+  document.addEventListener("keydown", onKeyDown);
 
   const api = {
     position,
@@ -1091,6 +1212,8 @@
     },
     configure,
     refreshPanel: syncPanel,
+    lowTime,
+    setLowTime,
     myTurn: (turn) => {
       const board = findBoard();
       if (!board) return true;
@@ -1120,6 +1243,7 @@
       }
       boardEl = null;
       boardFenCache.revision = -1;
+      document.removeEventListener("keydown", onKeyDown);
       document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel").forEach((el) => el.remove());
       document.getElementById(STYLE_ID)?.remove();
       delete globalThis.__kibitzOverlay;

@@ -63,6 +63,8 @@
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
 - Chromium 103+ and a Firefox 140+ preview from the same extension code.
+- Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `R` re-sample.
+- Low-time Stockfish fallback: depth 8 under 20 seconds, one move under 10.
 
 ---
 
@@ -279,6 +281,24 @@ controls.
 - Maia 3 Temperature and Top P: toolbar popup only. The K panel shows the
   rating but not the sampling controls.
 - Copy FEN and Open analysis: K panel and toolbar popup.
+
+Keyboard shortcuts:
+
+- `H` hides or shows the whole overlay.
+- `A` toggles the arrows while leaving the K button and panel.
+- `P` opens or closes the K panel.
+- `R` re-samples Maia 3 when temperature is above 0.
+
+Shortcuts are ignored while typing in an input, textarea, select, or
+contenteditable element, and when a modifier key is held.
+
+Low-time behavior:
+
+- With Stockfish, under 20 seconds Kibitz uses depth 8.
+- Under 10 seconds it shows only the top move.
+- The configured depth and top-move count remain the ceiling.
+- The K panel shows the remaining time and the active fallback.
+- Analysis pages and Maia engines are unchanged.
 
 The popup, the K panel, and every open tab share settings through
 `chrome.storage`. Dragging the K button moves the panel and the position is

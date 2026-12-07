@@ -202,6 +202,12 @@
     const temperature = Number(config.maia3Temp) || 0;
     const topP = Number(config.maia3TopP) || 1;
     const orientation = Boolean(overlay.orientation?.());
+    const lowTime = overlay.lowTime?.(turn) || null;
+    const baseDepth = Number(config.depth) || 12;
+    const baseMultiPv = Number(config.multiPv) || 3;
+    const requestedDepth = lowTime ? Math.min(baseDepth, lowTime.depth) : baseDepth;
+    const requestedMultiPv = lowTime ? Math.min(baseMultiPv, lowTime.multiPv) : baseMultiPv;
+    overlay.setLowTime?.(lowTime);
     document
       .querySelector("svg.kibitz-overlay")
       ?.setAttribute("data-kibitz-turn", `${turn}:${clockTurn ? "clock" : "board"}`);
@@ -217,6 +223,7 @@
       temperature,
       topP,
       orientation,
+      lowTime?.mode || "",
     ]);
     if (key === lastKey) {
       // A repaint (page re-render, drag cleanup) can empty our svg without a
@@ -246,10 +253,10 @@
     }
 
     const maiaEngine = String(engine).startsWith("maia");
-    const quickDepth = Math.max(6, Math.min(QUICK_DEPTH, config.depth - 2));
+    const quickDepth = lowTime ? requestedDepth : Math.max(6, Math.min(QUICK_DEPTH, baseDepth - 2));
     status("requesting");
     try {
-      const quick = await requestHint(query, quickDepth, config.multiPv, engine, elo, temperature, topP);
+      const quick = await requestHint(query, quickDepth, requestedMultiPv, engine, elo, temperature, topP);
       if (destroyed || id !== seq) return;
       if (quick.cancelled) {
         lastKey = "";
@@ -321,9 +328,9 @@
       return;
     }
 
-    if (!maiaEngine && quickDepth < config.depth) {
+    if (!maiaEngine && quickDepth < requestedDepth) {
       try {
-        const full = await requestHint(query, config.depth, config.multiPv, engine, elo, temperature, topP);
+        const full = await requestHint(query, requestedDepth, requestedMultiPv, engine, elo, temperature, topP);
         if (destroyed || id !== seq) return;
         if (full.cancelled) return status("deep-cancelled");
         if (full.engine && full.engine !== engine) {
