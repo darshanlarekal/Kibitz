@@ -1,15 +1,16 @@
 {
   "name": "chess-coach",
-  "version": "1.0.0",
+  "version": "0.8.3",
   "description": "A local chess coach for lichess and chess.com with Stockfish, Maia 1 and Maia 3.",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node scripts/build-extension.mjs --check && node --check server.js && node --check extension/popup.js",
     "start": "node server.js",
     "setup:maia": "bash scripts/setup-maia.sh",
     "build:ext": "node scripts/build-extension.mjs",
     "setup:maia3": "bash scripts/setup-maia3.sh",
-    "setup": "bash scripts/setup.sh"
+    "setup": "bash scripts/setup.sh",
+    "build:check": "node scripts/build-extension.mjs --check"
   },
   "keywords": [],
   "type": "module",

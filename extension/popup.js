@@ -12,6 +12,7 @@
   const KEY = "kibitz.config";
   const PREVIEW_KEY = "kibitz.popup.preview";
   const API = "http://localhost:4173";
+  const CLIENT = `popup-${crypto.randomUUID()}`;
 
   const storage = (() => {
     try {
@@ -43,7 +44,10 @@
   let healthTimer = null;
   let ensuring = null;
   let activeFen = null;
+  let activeColor = null;
   let copyTimer = null;
+  let notInstalledNote = "";
+  let lastEnsureAt = 0;
 
   const isMaia = (kind) => String(kind).startsWith("maia-");
   const isMaia3 = (kind) => String(kind).startsWith("maia3-");
@@ -59,6 +63,20 @@
       return `Human-like moves at ${String(kind).slice(5)} strength. Uses one node, so depth does not apply.`;
     }
     return "";
+  }
+
+  function setupHint(kind) {
+    if (isMaia3(kind)) return "That engine is not installed. Run npm run setup:maia3.";
+    if (isMaia(kind)) return "That engine is not installed. Run npm run setup:maia.";
+    return "That engine is not installed. Run npm install and restart the server.";
+  }
+
+  function analysisHref(fen, color) {
+    const side = color === "b" ? "black" : color === "w" ? "white" : "";
+    const query = side ? `?color=${side}` : "";
+    return fen
+      ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}${query}`
+      : `https://lichess.org/analysis${query}`;
   }
 
   function loadConfig() {
@@ -121,7 +139,9 @@
     maia3TopPSelect.title = temp <= 0 ? "Top P only applies when temperature is above 0." : "";
     colorSelect.value = config.myColor;
     opponentInput.checked = Boolean(config.showOpponent);
-    engineNoteEl.textContent = engineNote(config.engine);
+    const selectedOption = engineSelect.querySelector(`option[value="${config.engine}"]`);
+    if (!selectedOption?.disabled) notInstalledNote = "";
+    engineNoteEl.textContent = notInstalledNote || engineNote(config.engine);
     const manifest = globalThis.chrome?.runtime?.getManifest?.();
     versionLabel.textContent = manifest ? `v${manifest.version}` : "Preview";
   }
@@ -159,7 +179,8 @@
         option.textContent = item.available ? item.label : `${item.label} (not installed)`;
       }
       if (engineSelect.selectedOptions[0]?.disabled) {
-        engineNoteEl.textContent = "That engine is not installed. Run npm run setup:maia.";
+        notInstalledNote = setupHint(config.engine);
+        engineNoteEl.textContent = notInstalledNote;
       }
     } catch {
       // server offline, nothing to disable
@@ -178,7 +199,15 @@
       return data;
     }
     if (data.engine !== config.engine) {
+      if (notInstalledNote) {
+        setStatus("offline", notInstalledNote);
+        return data;
+      }
       setStatus("pending", `Starting ${engineLabel(config.engine)}…`);
+      if (data.ready && Date.now() - lastEnsureAt > 5000) {
+        ensuring = null;
+        ensureEngine();
+      }
       return data;
     }
     setStatus("online", `${label} ready`);
@@ -197,11 +226,30 @@
   async function ensureEngine() {
     if (ensuring === config.engine) return;
     ensuring = config.engine;
+    lastEnsureAt = Date.now();
     setStatus("pending", `Starting ${engineLabel(config.engine)}…`);
     try {
-      await fetch(`${API}/api/engine?name=${encodeURIComponent(config.engine)}`, { cache: "no-store" });
+      const response = await fetch(`${API}/api/engine?name=${encodeURIComponent(config.engine)}`, {
+        cache: "no-store",
+        headers: { "x-kibitz-client": CLIENT },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) {
+        ensuring = null;
+        return;
+      }
+      const data = await response.json();
+      if (data && data.available === false) {
+        ensuring = null;
+        notInstalledNote = setupHint(config.engine);
+        setStatus("offline", notInstalledNote);
+        engineNoteEl.textContent = notInstalledNote;
+        return;
+      }
     } catch {
+      ensuring = null;
       // server offline, health polling will report it
+      return;
     }
     pollUntilReady(config.engine);
   }
@@ -255,12 +303,31 @@
     });
     if (copyFenBtn) {
       copyFenBtn.addEventListener("click", () => {
-        if (!activeFen) return;
-        navigator.clipboard?.writeText(activeFen).then(() => {
-          copyFenBtn.textContent = "Copied";
-          clearTimeout(copyTimer);
-          copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
-        }).catch(() => {});
+        readActiveFen((res) => {
+          const fen = res?.fen || activeFen;
+          if (!fen) {
+            copyFenBtn.textContent = "No FEN";
+            clearTimeout(copyTimer);
+            copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
+            return;
+          }
+          navigator.clipboard?.writeText(fen).then(() => {
+            copyFenBtn.textContent = "Copied";
+            clearTimeout(copyTimer);
+            copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
+          }).catch(() => {});
+        });
+      });
+    }
+    if (openAnalysisLink) {
+      openAnalysisLink.addEventListener("click", (event) => {
+        if (!globalThis.chrome?.tabs?.create) return;
+        event.preventDefault();
+        readActiveFen((res) => {
+          const fen = res?.fen || activeFen;
+          const color = res?.color || activeColor;
+          globalThis.chrome.tabs.create({ url: analysisHref(fen, color) });
+        });
       });
     }
     if (storage && globalThis.chrome?.storage?.onChanged) {
@@ -277,26 +344,45 @@
     }
   }
 
-  function loadActiveFen() {
-    if (!globalThis.chrome?.tabs?.query || !globalThis.chrome?.tabs?.sendMessage) return;
+  function applyActiveFen(res) {
+    if (!res?.fen) return;
+    activeFen = res.fen;
+    activeColor = res.color || null;
+    if (copyFenBtn) copyFenBtn.disabled = false;
+    if (openAnalysisLink) openAnalysisLink.href = analysisHref(activeFen, activeColor);
+  }
+
+  function readActiveFen(callback) {
+    if (!globalThis.chrome?.tabs?.query || !globalThis.chrome?.tabs?.sendMessage) {
+      callback(null);
+      return;
+    }
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       const tabId = tabs?.[0]?.id;
-      if (!tabId) return;
+      if (!tabId) {
+        callback(null);
+        return;
+      }
       chrome.tabs.sendMessage(tabId, { type: "kibitz:getFen" }, (res) => {
-        if (chrome.runtime.lastError || !res?.fen) return;
-        activeFen = res.fen;
-        if (copyFenBtn) copyFenBtn.disabled = false;
-        if (openAnalysisLink) {
-          openAnalysisLink.href = `https://lichess.org/analysis/${res.fen.replace(/ /g, "_")}`;
+        if (chrome.runtime.lastError || !res?.fen) {
+          callback(null);
+          return;
         }
+        applyActiveFen(res);
+        callback(res);
       });
     });
+  }
+
+  function loadActiveFen() {
+    readActiveFen(() => {});
   }
 
   async function init() {
     config = await loadConfig();
     render();
     bind();
+    if (copyFenBtn) copyFenBtn.disabled = false;
     loadActiveFen();
     await loadEngines();
     const data = await refreshHealth();

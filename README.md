@@ -208,7 +208,8 @@ temperature, or Top P takes effect on the next hint without a restart.
 
 ## Settings
 
-Open the toolbar popup, or the `K` button on the board.
+Open the toolbar popup for every setting, or the `K` button for the in-game
+controls.
 
 - Top moves: 1 to 5.
 - Engine: Stockfish Lite or Full, a Maia 1 rating, or a Maia 3 model.
@@ -216,8 +217,9 @@ Open the toolbar popup, or the `K` button on the board.
 - Coach: Auto, White, or Black.
 - Opponent hints: off by default.
 - Maia 3 rating: 600 to 2600.
-- Maia 3 Temperature: 0, 0.5, 1.0, 1.5.
-- Maia 3 Top P: 1.0, 0.95, 0.9, 0.8.
+- Maia 3 Temperature and Top P: toolbar popup only. The K panel shows the
+  rating but not the sampling controls.
+- Copy FEN and Open analysis: K panel and toolbar popup.
 
 The popup, the K panel, and every open tab share settings through
 `chrome.storage`. Dragging the K button moves the panel and the position is
@@ -335,7 +337,12 @@ The coached color is remembered per game on lichess, and per `/game/` URL on
 chess.com. That way flipping the board does not silently change who gets
 hints. Bot games on chess.com follow the current board orientation, since the
 bot page reuses the same URL. The Coach setting can always force White or
-Black.
+Black. If you keep the opponent at the bottom of the board, set Coach to your
+color so Auto does not follow the orientation.
+
+Kibitz targets standard chess. Chess960, Horde, Crazyhouse, and other variants
+are not supported; an unsupported position shows a short error chip instead of
+hints.
 
 ---
 
@@ -411,16 +418,23 @@ log path.
 ```
 GET /api/health
 GET /api/engines
-GET /api/engine?name=lite|full|maia-1500|maia3-5m
-GET /api/hint?fen=<fen>&depth=12&multipv=3&engine=lite
-GET /api/hint?moves=e4,e5,Nf3&depth=12&multipv=3&engine=maia3-5m&elo=1500&temperature=0&topP=1
+GET /api/engine?name=lite|full|maia-1500|maia3-5m    (x-kibitz-client required)
+GET /api/hint?fen=<fen>&depth=12&multipv=3             (x-kibitz-client required)
+GET /api/hint?moves=e4,e5,Nf3&depth=12&multipv=3&elo=1500&temperature=0&topP=1
 ```
 
-`engine` accepts `lite`, `full`, `maia-1100` through `maia-1900`, and
-`maia3-5m`, `maia3-23m`, or `maia3-79m`. `elo` applies to Maia 3.
-`temperature` and `topP` apply to Maia 3. `/api/health` reports the active
-engine and readiness. `/api/engines` lists every engine and whether its files
-are installed.
+`/api/engine` accepts `lite`, `full`, `maia-1100` through `maia-1900`, and
+`maia3-5m`, `maia3-23m`, or `maia3-79m`. The engine choice is global and
+persists until another switch. Hints use the active engine; the `engine` query
+parameter on `/api/hint` is no longer used. Hints accept `elo` for Maia 3 and
+`temperature` and `topP` for Maia 3. `/api/health` reports the active engine
+and readiness. `/api/engines` lists every engine and whether its files are
+installed.
+
+`/api/engine` and `/api/hint` require an `x-kibitz-client` header and are
+limited to the lichess, chess.com, and extension origins. `/api/health` and
+`/api/engines` are read-only. For manual requests, add
+`-H "x-kibitz-client: local"` to curl.
 
 The response includes the FEN, side to move, the best line, ranked lines with
 SAN, UCI, eval, and the engine id.

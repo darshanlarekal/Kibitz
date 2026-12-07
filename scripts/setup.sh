@@ -601,6 +601,12 @@ doctor() {
       warn "chess.com content script missing from the manifest"
       warnings=$((warnings + 1))
     fi
+    if have node && node scripts/build-extension.mjs --check >/dev/null 2>&1; then
+      ok "Bundles match their sources"
+    else
+      warn "Bundles are out of date. Run npm run build:ext."
+      warnings=$((warnings + 1))
+    fi
   else
     warn "Extension has not been built"
     warnings=$((warnings + 1))
@@ -684,7 +690,7 @@ doctor() {
 
   section "Browser"
   info "Load the extension folder once, then reload the card after each rebuild."
-  info "Allow local network access on lichess.com and chess.com."
+  info "Allow local network access on lichess.org and chess.com."
 
   printf '\n'
   if [ "$problems" -eq 0 ]; then
