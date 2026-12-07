@@ -6,7 +6,7 @@
   const NS = "http://www.w3.org/2000/svg";
   const CONFIG_KEY = "kibitz.overlay.config";
   const CONFIG_STORAGE_KEY = "kibitz.config";
-  const BUILD = "0.8.2";
+  const BUILD = "0.8.3";
 
   globalThis.__kibitzOverlay?.destroy();
 
@@ -101,6 +101,15 @@
   // Auto takes the side from the board orientation. Opponent hints lifts it.
   function coachable(board, turn) {
     return turn === myColor(board) || Boolean(config.showOpponent);
+  }
+
+  function analysisUrl(fen) {
+    const board = findBoard();
+    const color = board ? myColor(board) : "w";
+    const query = `?color=${color === "b" ? "black" : "white"}`;
+    return fen
+      ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}${query}`
+      : `https://lichess.org/analysis${query}`;
   }
 
   function ensureSvg(container) {
@@ -247,8 +256,14 @@
     svg.append(group);
   }
 
+  function hideOdds() {
+    const box = document.querySelector(".kibitz-panel .kibitz-odds");
+    if (box) box.hidden = true;
+  }
+
   function clearSvg() {
     const board = findBoard();
+    hideOdds();
     if (!board) return;
     const svg = ensureSvg(board.parentElement);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -368,7 +383,10 @@
       if (rank) placement += "/";
     }
 
-    const lastSquares = [...board.querySelectorAll("square.last-move")].map(squareOf).filter(Boolean);
+    const lastSquares = [...board.querySelectorAll("square.last-move")]
+      .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
+      .map(squareOf)
+      .filter(Boolean);
     let turn = "w";
     let enPassant = "-";
     const occupied = lastSquares.filter((square) => grid[square.rank][square.file]);
@@ -398,10 +416,10 @@
     }
 
     const fen = `${placement} ${turn} ${castling || "-"} ${enPassant} 0 1`;
-    const lastMoveKey = lastSquares
+    const lastMoveKey = `${placement}|${lastSquares
       .map((square) => `${square.file},${square.rank},${grid[square.rank][square.file] || ""}`)
       .sort()
-      .join("|");
+      .join("|")}`;
 
     if (stablePosition.fen && lastMoveKey === stablePosition.lastMove) {
       // No completed move since the last read. If the layout changed anyway,
@@ -455,10 +473,13 @@
     if (!board) return false;
     const svg = ensureSvg(board.parentElement);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    if (!data) return true;
-    updateOdds(data);
+    if (!data) {
+      hideOdds();
+      return true;
+    }
 
     if (data.error) {
+      hideOdds();
       drawChip(svg, { san: data.message || "coach offline" }, "error", 1, "#c96a5b");
       return true;
     }
@@ -466,7 +487,11 @@
     // Only coach the side the player controls, unless this is analysis or
     // opponent hints are on.
     const turn = data.turn;
-    if (turn && !coachable(board, turn)) return true;
+    if (turn && !coachable(board, turn)) {
+      hideOdds();
+      return true;
+    }
+    updateOdds(data);
 
     const black = isFlipped(board);
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
@@ -780,7 +805,7 @@
     const syncPositionActions = () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
-      analysisLink.href = fen ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}` : "https://lichess.org/analysis";
+      analysisLink.href = analysisUrl(fen);
     };
     copyFenBtn.addEventListener("click", () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.();
@@ -842,9 +867,35 @@
     if (copyFenBtn && analysisLink) {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
-      analysisLink.href = fen ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}` : "https://lichess.org/analysis";
+      analysisLink.href = analysisUrl(fen);
     }
     select.value = String(config.depth);
+    void refreshEngineOptions();
+  }
+
+  let engineOptionsAt = 0;
+
+  async function refreshEngineOptions() {
+    const select = document.querySelector(".kibitz-panel #kibitz-engine");
+    if (!select || Date.now() - engineOptionsAt < 5000) return;
+    engineOptionsAt = Date.now();
+    try {
+      const response = await fetch("http://localhost:4173/api/engines", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      for (const item of data.engines || []) {
+        const option = select.querySelector(`option[value="${item.id}"]`);
+        if (!option) continue;
+        if (!option.dataset.label) option.dataset.label = option.textContent;
+        option.disabled = !item.available;
+        option.textContent = item.available ? option.dataset.label : `${option.dataset.label} (not installed)`;
+      }
+    } catch {
+      // server offline; leave the options usable
+    }
   }
 
   observer = new MutationObserver((records) => {
@@ -894,10 +945,22 @@
       return !svg || svg.childElementCount === 0;
     },
     configure,
+    refreshPanel: syncPanel,
     myTurn: (turn) => {
       const board = findBoard();
       if (!board) return true;
       return coachable(board, turn);
+    },
+    coachedColor: () => {
+      const board = findBoard();
+      return board ? myColor(board) : "w";
+    },
+    orientation: () => {
+      const board = findBoard();
+      return board ? isFlipped(board) : false;
+    },
+    invalidate: () => {
+      boardRevision++;
     },
     destroy: () => {
       observer?.disconnect();
@@ -971,7 +1034,10 @@
 // Extension driver: watches the board and asks the local Kibitz server for hints.
 // Concatenated after overlay.js into content.js by scripts/build-extension.mjs.
 (() => {
-  const API = "http://localhost:4173/api/hint";
+  globalThis.__kibitzDriver?.destroy?.();
+  const BASE = "http://localhost:4173";
+  const API = `${BASE}/api/hint`;
+  const ENGINE_API = `${BASE}/api/engine`;
   const CLIENT = crypto.randomUUID();
   const QUICK_DEPTH = 8;
 
@@ -984,6 +1050,14 @@
   let warnedOffline = false;
   let lastBoardSignature = "";
   let lastDrawn = null;
+  let lastFen = "";
+  let lastFenKey = "";
+  let lastEngine = "";
+  let engineMissing = "";
+  let invalidKey = "";
+  let invalidCount = 0;
+  let noPositionCount = 0;
+  let destroyed = false;
 
   // Debug breadcrumb readable from the page DOM, so the running content
   // script can be inspected without the extension devtools.
@@ -1040,16 +1114,17 @@
     else params.set("moves", position.moves.join(","));
     params.set("depth", String(depth));
     params.set("multipv", String(multipv));
-    params.set("engine", engine);
     params.set("elo", String(elo));
     params.set("temperature", String(temperature));
     params.set("topP", String(topP));
+    const timeout = String(engine).startsWith("maia3") ? 60000 : 30000;
     return fetch(`${API}?${params}`, {
+      cache: "no-store",
       headers: {
         "x-kibitz-client": CLIENT,
         "x-kibitz-seq": String(++requestSeq),
       },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(timeout),
     }).then(async (response) => {
       if (!response.ok) {
         let payload = null;
@@ -1065,6 +1140,30 @@
       }
       return response.json();
     });
+  }
+
+  // Engine choice is global on the local server. Switch it only when the
+  // configured engine changes, never on every hint.
+  async function syncEngine(engine) {
+    if (engine === lastEngine) return engineMissing !== engine;
+    lastEngine = engine;
+    engineMissing = "";
+    try {
+      const response = await fetch(`${ENGINE_API}?name=${encodeURIComponent(engine)}`, {
+        cache: "no-store",
+        headers: { "x-kibitz-client": CLIENT },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) return true;
+      const data = await response.json();
+      if (!data.available) {
+        engineMissing = engine;
+        return false;
+      }
+      return true;
+    } catch {
+      return true;
+    }
   }
 
   function resolveQuery() {
@@ -1086,10 +1185,14 @@
   }
 
   function currentFen() {
-    return resolveQuery()?.query?.fen || null;
+    const resolved = resolveQuery();
+    if (!resolved) return null;
+    if (resolved.query.fen) return resolved.query.fen;
+    return lastFen && JSON.stringify(resolved.query) === lastFenKey ? lastFen : null;
   }
 
   async function tick() {
+    if (destroyed) return;
     const overlay = globalThis.__kibitzOverlay;
     if (!overlay) return status("no-overlay");
     if (document.hidden) return status("hidden");
@@ -1097,25 +1200,42 @@
     const config = overlay.config;
     const resolved = resolveQuery();
     if (!resolved) {
+      seq++;
       overlay.clear();
       lastDrawn = null;
       lastKey = "";
+      lastFenKey = "";
+      noPositionCount++;
+      if (noPositionCount > 10) {
+        overlay.draw({ error: true, message: "position unsupported" });
+        return status("no-position");
+      }
       // The board can exist while the position is briefly unreadable (page
       // still rendering, piece animation). Keep checking instead of waiting
       // for the next move.
       if (document.querySelector("cg-board")) retry();
       return status("no-position");
     }
+    noPositionCount = 0;
     const { position, query, turn } = resolved;
 
-    // Mid-drag or mid-animation: the board was not settled, check again soon.
-    if (position.transient) retry();
+    // Mid-drag or mid-animation: the board was not settled. Do not request a
+    // hint for a half-read position, and do not leave old arrows over it.
+    if (position.transient) {
+      seq++;
+      overlay.clear();
+      lastDrawn = null;
+      lastKey = "";
+      retry();
+      return status("transient");
+    }
 
     const clockTurn = turnFromClock();
     const engine = typeof config.engine === "string" && config.engine ? config.engine : "lite";
     const elo = Number(config.maia3Elo) || 1500;
     const temperature = Number(config.maia3Temp) || 0;
     const topP = Number(config.maia3TopP) || 1;
+    const orientation = Boolean(overlay.orientation?.());
     document
       .querySelector("svg.kibitz-overlay")
       ?.setAttribute("data-kibitz-turn", `${turn}:${clockTurn ? "clock" : "board"}`);
@@ -1130,6 +1250,7 @@
       elo,
       temperature,
       topP,
+      orientation,
     ]);
     if (key === lastKey) {
       // A repaint (page re-render, drag cleanup) can empty our svg without a
@@ -1139,43 +1260,90 @@
     }
     lastKey = key;
 
+    // Any new position or setting invalidates an older in-flight request,
+    // including the opponent-turn and no-position paths below.
+    const id = ++seq;
+
     if (!overlay.myTurn(turn)) {
       overlay.clear();
       lastDrawn = null;
       return status("opponent-turn");
     }
 
-    const id = ++seq;
+    const engineOk = await syncEngine(engine);
+    if (destroyed || id !== seq) return;
+    if (!engineOk) {
+      overlay.clear();
+      lastDrawn = null;
+      overlay.draw({ error: true, message: "engine not installed" });
+      return status("engine-unavailable");
+    }
+
+    const maiaEngine = String(engine).startsWith("maia");
     const quickDepth = Math.max(6, Math.min(QUICK_DEPTH, config.depth - 2));
     status("requesting");
     try {
       const quick = await requestHint(query, quickDepth, config.multiPv, engine, elo, temperature, topP);
-      if (id !== seq) return;
+      if (destroyed || id !== seq) return;
       if (quick.cancelled) {
         lastKey = "";
         retry();
         return status("cancelled");
       }
+      if (quick.engine && quick.engine !== engine) {
+        lastEngine = "";
+        lastKey = "";
+        retry();
+        return status("engine-mismatch");
+      }
+      if (quick.terminal) {
+        warnedOffline = false;
+        lastDrawn = quick;
+        lastFen = quick.fen || "";
+        lastFenKey = JSON.stringify(query);
+        overlay.draw(quick);
+        overlay.refreshPanel?.();
+        return status(`game-over:${quick.terminal}`);
+      }
       warnedOffline = false;
       lastDrawn = quick;
+      lastFen = quick.fen || lastFen;
+      lastFenKey = JSON.stringify(query);
       overlay.draw(quick);
+      overlay.refreshPanel?.();
       status(`drawn-quick:${quick.lines?.length ?? 1}`);
     } catch (error) {
-      if (id !== seq) return;
+      if (destroyed || id !== seq) return;
       if (error.invalid) {
         // A half-updated board can briefly describe an impossible position.
-        // Wait for it to settle instead of showing a scary error chip.
+        // Give up after a few tries so a variant or a broken custom position
+        // does not hammer the server forever.
+        if (key !== invalidKey) {
+          invalidKey = key;
+          invalidCount = 0;
+        }
+        invalidCount++;
+        if (invalidCount > 3) {
+          overlay.clear();
+          lastDrawn = null;
+          overlay.draw({ error: true, message: "position unsupported" });
+          return status("invalid-position");
+        }
         status("invalid-position");
         lastKey = "";
         clearTimeout(errorTimer);
         errorTimer = setTimeout(tick, 600);
         return;
       }
+      const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
       overlay.clear();
       lastDrawn = null;
-      overlay.draw({ error: true, message: error.status ? "coach error" : "localhost blocked" });
+      overlay.draw({
+        error: true,
+        message: error.status ? "coach error" : timedOut ? "engine timed out" : "localhost blocked",
+      });
       status(`fetch-failed:${String(error?.name || error).slice(0, 40)}`);
-      if (!warnedOffline) {
+      if (!warnedOffline && !timedOut) {
         warnedOffline = true;
         console.warn("Kibitz: hint server unreachable. Is `npm start` running on localhost:4173, and is localhost access allowed for lichess.org?");
       }
@@ -1187,15 +1355,32 @@
       return;
     }
 
-    if (quickDepth < config.depth) {
+    if (!maiaEngine && quickDepth < config.depth) {
       try {
         const full = await requestHint(query, config.depth, config.multiPv, engine, elo, temperature, topP);
-        if (id !== seq) return;
+        if (destroyed || id !== seq) return;
         if (full.cancelled) return status("deep-cancelled");
+        if (full.engine && full.engine !== engine) {
+          lastEngine = "";
+          lastKey = "";
+          retry();
+          return status("engine-mismatch");
+        }
+        if (full.terminal) {
+          lastDrawn = full;
+          lastFen = full.fen || lastFen;
+          lastFenKey = JSON.stringify(query);
+          overlay.draw(full);
+          return status(`game-over:${full.terminal}`);
+        }
         lastDrawn = full;
+        lastFen = full.fen || lastFen;
+        lastFenKey = JSON.stringify(query);
         overlay.draw(full);
+        overlay.refreshPanel?.();
         status(`drawn:${full.lines?.length ?? 1}`);
       } catch (error) {
+        if (destroyed) return;
         // keep the quick arrows rather than clearing them
         status(`deep-failed:${String(error?.name || error).slice(0, 40)}`);
       }
@@ -1213,9 +1398,10 @@
     retryTimer = setTimeout(tick, 300);
   }
 
-  new MutationObserver((records) => {
-    if (records.some(boardMutation)) schedule();
-  }).observe(document.body, {
+  const observer = new MutationObserver((records) => {
+    if (!destroyed && records.some(boardMutation)) schedule();
+  });
+  observer.observe(document.body, {
     childList: true,
     subtree: true,
     characterData: true,
@@ -1225,8 +1411,8 @@
 
   // Polling fallback: if the board changed but no mutation was delivered
   // (or the filter missed one), the arrows still refresh within a second.
-  setInterval(() => {
-    if (document.hidden) return;
+  const pollTimer = setInterval(() => {
+    if (destroyed || document.hidden) return;
     const overlay = globalThis.__kibitzOverlay;
     if (!overlay) return;
     if (lastDrawn && overlay.isEmpty?.()) {
@@ -1236,27 +1422,57 @@
       schedule();
     }
     const signature = boardSignature();
-    if (!signature || signature === lastBoardSignature) return;
-    lastBoardSignature = signature;
+    if (signature && signature !== lastBoardSignature) {
+      lastBoardSignature = signature;
+      // A missed mutation can leave the FEN cache stale. Force a re-read.
+      overlay.invalidate?.();
+      schedule();
+    }
+    // Cheap periodic tick: catches a FEN input change, a board flip, or a
+    // board mutation the observer did not recognise. The key check keeps it
+    // from requesting hints when nothing changed.
     schedule();
   }, 800);
 
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) schedule();
-  });
+  const onVisibility = () => {
+    if (!destroyed && !document.hidden) schedule();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
 
+  const onMessage = (msg, _sender, sendResponse) => {
+    if (msg?.type === "kibitz:getFen") {
+      sendResponse({
+        fen: currentFen(),
+        color: globalThis.__kibitzOverlay?.coachedColor?.() || null,
+      });
+    }
+  };
   if (globalThis.chrome?.runtime?.onMessage) {
-    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-      if (msg?.type === "kibitz:getFen") sendResponse({ fen: currentFen() });
-    });
+    chrome.runtime.onMessage.addListener(onMessage);
   }
 
   globalThis.__kibitzDriver = {
     tick,
     currentFen,
     refresh: () => {
+      if (destroyed) return;
       lastKey = "";
       schedule();
+    },
+    destroy: () => {
+      destroyed = true;
+      clearTimeout(timer);
+      clearTimeout(retryTimer);
+      clearTimeout(errorTimer);
+      observer.disconnect();
+      clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      try {
+        chrome.runtime?.onMessage?.removeListener(onMessage);
+      } catch {
+        // extension context already gone
+      }
+      delete globalThis.__kibitzDriver;
     },
   };
 

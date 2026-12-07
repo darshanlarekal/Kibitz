@@ -5,7 +5,7 @@
   const NS = "http://www.w3.org/2000/svg";
   const CONFIG_KEY = "kibitz.overlay.config";
   const CONFIG_STORAGE_KEY = "kibitz.config";
-  const BUILD = "0.8.2";
+  const BUILD = "0.8.3";
 
   globalThis.__kibitzOverlay?.destroy();
 
@@ -79,7 +79,7 @@
   const GAME_COLOR_KEY = "kibitz.ccColor.";
 
   function gameIdFromPath() {
-    const match = location.pathname.match(/^\/game\/([A-Za-z0-9-]+)/);
+    const match = location.pathname.match(/^\/game\/(?:live|daily)\/([A-Za-z0-9-]+)/);
     return match ? match[1] : null;
   }
 
@@ -106,6 +106,15 @@
   // takes the side from the board orientation. Opponent hints lifts it.
   function coachable(board, turn) {
     return turn === myColor(board) || Boolean(config.showOpponent);
+  }
+
+  function analysisUrl(fen) {
+    const board = findBoard();
+    const color = board ? myColor(board) : "w";
+    const query = `?color=${color === "b" ? "black" : "white"}`;
+    return fen
+      ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}${query}`
+      : `https://lichess.org/analysis${query}`;
   }
 
   function ensureSvg(container) {
@@ -252,18 +261,74 @@
     svg.append(group);
   }
 
+  function hideOdds() {
+    const box = document.querySelector(".kibitz-panel .kibitz-odds");
+    if (box) box.hidden = true;
+  }
+
   function clearSvg() {
     const board = findBoard();
+    hideOdds();
     if (!board) return;
     const svg = ensureSvg(board.parentElement);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
   }
 
-  function readFenInput() {
-    return null;
+  const STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+
+  function placementOf(board) {
+    const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
+    for (const el of board.querySelectorAll(".piece")) {
+      const cls = el.getAttribute("class") || "";
+      const token = cls.split(/\s+/).find((part) => /^[wb][pnbrqk]$/.test(part));
+      const square = /square-(\d)(\d)/.exec(cls);
+      if (!token || !square) continue;
+      const file = Number(square[1]) - 1;
+      const rank = Number(square[2]) - 1;
+      if (file < 0 || file > 7 || rank < 0 || rank > 7) continue;
+      grid[rank][file] = token[0] === "w" ? token[1].toUpperCase() : token[1];
+    }
+    let placement = "";
+    for (let rank = 7; rank >= 0; rank--) {
+      let empty = 0;
+      for (let file = 0; file < 8; file++) {
+        const piece = grid[rank][file];
+        if (piece) {
+          if (empty) {
+            placement += empty;
+            empty = 0;
+          }
+          placement += piece;
+        } else {
+          empty++;
+        }
+      }
+      if (empty) placement += empty;
+      if (rank) placement += "/";
+    }
+    return placement;
   }
 
-  function readMoves() {
+  function isStandardStart(board) {
+    return Boolean(board) && placementOf(board) === STANDARD_START;
+  }
+
+  function readFenInput(board) {
+    let fen = null;
+    try {
+      fen = new URL(location.href).searchParams.get("fen");
+    } catch {
+      return null;
+    }
+    if (!fen) return null;
+    fen = fen.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+    if (!/^[rnbqkpRNBQKP1-8/]+ [wb] [KQkqA-Ha-h-]+ [a-h1-8-]+ \d+ \d+$/.test(fen)) return null;
+    const placement = board ? placementOf(board) : "";
+    if (placement && placement !== fen.split(" ")[0]) return null;
+    return fen;
+  }
+
+  function readMoves(board) {
     const nodes = [
       ...document.querySelectorAll(".play-controller-moveList .node.main-line-ply, .move-list .node.main-line-ply"),
     ];
@@ -272,6 +337,11 @@
       ".play-controller-moveList .node .selected, .move-list .node .selected"
     );
     const selectedNode = selected?.closest?.(".node");
+    if (!selectedNode && !board?.querySelector(".highlight") && isStandardStart(board)) {
+      // A review at move 0 has no selected node but the whole move list is
+      // still rendered. Do not treat that as the final position.
+      return [];
+    }
     const upto =
       selectedNode && nodes.includes(selectedNode) ? nodes.indexOf(selectedNode) + 1 : nodes.length;
     return nodes
@@ -361,7 +431,7 @@
       if (rank) placement += "/";
     }
 
-    const moves = readMoves();
+    const moves = readMoves(board);
     let turn = moves.length ? (moves.length % 2 === 0 ? "w" : "b") : "w";
     const lastSquares = [...board.querySelectorAll(".highlight")]
       .map((el) => {
@@ -413,7 +483,7 @@
     const fen = `${placement} ${turn} ${castling || "-"} ${enPassant} 0 1`;
     // Keyed on the completed moves and highlighted squares, not the piece
     // layout, so a drag cannot be mistaken for a new move.
-    const lastMoveKey = `${moves.length}|${lastSquares
+    const lastMoveKey = `${moves.length}|${placement}|${lastSquares
       .map((square) => `${square.file},${square.rank}`)
       .sort()
       .join("|")}`;
@@ -441,8 +511,10 @@
       // previous position over.
       resetPositionState(board);
     }
-    const fen = readFenInput();
-    if (fen) return { fen };
+    const urlFen = readFenInput(board);
+    if (urlFen) return { fen: urlFen };
+    const moves = readMoves(board);
+    if (moves.length) return { moves };
     if (board) {
       if (boardFenCache.revision !== boardRevision) {
         const fresh = readBoardFen(board);
@@ -457,8 +529,6 @@
         return boardFenCache.transient ? { fen: boardFenCache.fen, transient: true } : { fen: boardFenCache.fen };
       }
     }
-    const moves = readMoves();
-    if (moves.length) return { moves };
     return null;
   }
 
@@ -467,10 +537,13 @@
     if (!board) return false;
     const svg = ensureSvg(board.parentElement);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    if (!data) return true;
-    updateOdds(data);
+    if (!data) {
+      hideOdds();
+      return true;
+    }
 
     if (data.error) {
+      hideOdds();
       drawChip(svg, { san: data.message || "coach offline" }, "error", 1, "#c96a5b");
       return true;
     }
@@ -478,7 +551,11 @@
     // Only coach the side the player controls, unless this is analysis or
     // opponent hints are on.
     const turn = data.turn;
-    if (turn && !coachable(board, turn)) return true;
+    if (turn && !coachable(board, turn)) {
+      hideOdds();
+      return true;
+    }
+    updateOdds(data);
 
     const black = isFlipped(board);
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
@@ -792,7 +869,7 @@
     const syncPositionActions = () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
-      analysisLink.href = fen ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}` : "https://lichess.org/analysis";
+      analysisLink.href = analysisUrl(fen);
     };
     copyFenBtn.addEventListener("click", () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.();
@@ -844,7 +921,7 @@
     if (copyFenBtn && analysisLink) {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
-      analysisLink.href = fen ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}` : "https://lichess.org/analysis";
+      analysisLink.href = analysisUrl(fen);
     }
     const select = panel.querySelector("#kibitz-depth");
     select.disabled = maia;
@@ -857,6 +934,32 @@
       select.innerHTML = depths.map((d) => `<option value="${d}">${d}</option>`).join("");
     }
     select.value = String(config.depth);
+    void refreshEngineOptions();
+  }
+
+  let engineOptionsAt = 0;
+
+  async function refreshEngineOptions() {
+    const select = document.querySelector(".kibitz-panel #kibitz-engine");
+    if (!select || Date.now() - engineOptionsAt < 5000) return;
+    engineOptionsAt = Date.now();
+    try {
+      const response = await fetch("http://localhost:4173/api/engines", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      for (const item of data.engines || []) {
+        const option = select.querySelector(`option[value="${item.id}"]`);
+        if (!option) continue;
+        if (!option.dataset.label) option.dataset.label = option.textContent;
+        option.disabled = !item.available;
+        option.textContent = item.available ? option.dataset.label : `${option.dataset.label} (not installed)`;
+      }
+    } catch {
+      // server offline; leave the options usable
+    }
   }
 
   observer = new MutationObserver((records) => {
@@ -906,10 +1009,22 @@
       return !svg || svg.childElementCount === 0;
     },
     configure,
+    refreshPanel: syncPanel,
     myTurn: (turn) => {
       const board = findBoard();
       if (!board) return true;
       return coachable(board, turn);
+    },
+    coachedColor: () => {
+      const board = findBoard();
+      return board ? myColor(board) : "w";
+    },
+    orientation: () => {
+      const board = findBoard();
+      return board ? isFlipped(board) : false;
+    },
+    invalidate: () => {
+      boardRevision++;
     },
     destroy: () => {
       observer?.disconnect();

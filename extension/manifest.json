@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kibitz",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "Best-move arrows for lichess and chess.com, powered by local chess engines.",
   "permissions": ["storage"],
   "action": {

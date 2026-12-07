@@ -5,7 +5,7 @@
   const NS = "http://www.w3.org/2000/svg";
   const CONFIG_KEY = "kibitz.overlay.config";
   const CONFIG_STORAGE_KEY = "kibitz.config";
-  const BUILD = "0.8.2";
+  const BUILD = "0.8.3";
 
   globalThis.__kibitzOverlay?.destroy();
 
@@ -100,6 +100,15 @@
   // Auto takes the side from the board orientation. Opponent hints lifts it.
   function coachable(board, turn) {
     return turn === myColor(board) || Boolean(config.showOpponent);
+  }
+
+  function analysisUrl(fen) {
+    const board = findBoard();
+    const color = board ? myColor(board) : "w";
+    const query = `?color=${color === "b" ? "black" : "white"}`;
+    return fen
+      ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}${query}`
+      : `https://lichess.org/analysis${query}`;
   }
 
   function ensureSvg(container) {
@@ -246,8 +255,14 @@
     svg.append(group);
   }
 
+  function hideOdds() {
+    const box = document.querySelector(".kibitz-panel .kibitz-odds");
+    if (box) box.hidden = true;
+  }
+
   function clearSvg() {
     const board = findBoard();
+    hideOdds();
     if (!board) return;
     const svg = ensureSvg(board.parentElement);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -367,7 +382,10 @@
       if (rank) placement += "/";
     }
 
-    const lastSquares = [...board.querySelectorAll("square.last-move")].map(squareOf).filter(Boolean);
+    const lastSquares = [...board.querySelectorAll("square.last-move")]
+      .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
+      .map(squareOf)
+      .filter(Boolean);
     let turn = "w";
     let enPassant = "-";
     const occupied = lastSquares.filter((square) => grid[square.rank][square.file]);
@@ -397,10 +415,10 @@
     }
 
     const fen = `${placement} ${turn} ${castling || "-"} ${enPassant} 0 1`;
-    const lastMoveKey = lastSquares
+    const lastMoveKey = `${placement}|${lastSquares
       .map((square) => `${square.file},${square.rank},${grid[square.rank][square.file] || ""}`)
       .sort()
-      .join("|");
+      .join("|")}`;
 
     if (stablePosition.fen && lastMoveKey === stablePosition.lastMove) {
       // No completed move since the last read. If the layout changed anyway,
@@ -454,10 +472,13 @@
     if (!board) return false;
     const svg = ensureSvg(board.parentElement);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    if (!data) return true;
-    updateOdds(data);
+    if (!data) {
+      hideOdds();
+      return true;
+    }
 
     if (data.error) {
+      hideOdds();
       drawChip(svg, { san: data.message || "coach offline" }, "error", 1, "#c96a5b");
       return true;
     }
@@ -465,7 +486,11 @@
     // Only coach the side the player controls, unless this is analysis or
     // opponent hints are on.
     const turn = data.turn;
-    if (turn && !coachable(board, turn)) return true;
+    if (turn && !coachable(board, turn)) {
+      hideOdds();
+      return true;
+    }
+    updateOdds(data);
 
     const black = isFlipped(board);
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
@@ -779,7 +804,7 @@
     const syncPositionActions = () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
-      analysisLink.href = fen ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}` : "https://lichess.org/analysis";
+      analysisLink.href = analysisUrl(fen);
     };
     copyFenBtn.addEventListener("click", () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.();
@@ -841,9 +866,35 @@
     if (copyFenBtn && analysisLink) {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
-      analysisLink.href = fen ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}` : "https://lichess.org/analysis";
+      analysisLink.href = analysisUrl(fen);
     }
     select.value = String(config.depth);
+    void refreshEngineOptions();
+  }
+
+  let engineOptionsAt = 0;
+
+  async function refreshEngineOptions() {
+    const select = document.querySelector(".kibitz-panel #kibitz-engine");
+    if (!select || Date.now() - engineOptionsAt < 5000) return;
+    engineOptionsAt = Date.now();
+    try {
+      const response = await fetch("http://localhost:4173/api/engines", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      for (const item of data.engines || []) {
+        const option = select.querySelector(`option[value="${item.id}"]`);
+        if (!option) continue;
+        if (!option.dataset.label) option.dataset.label = option.textContent;
+        option.disabled = !item.available;
+        option.textContent = item.available ? option.dataset.label : `${option.dataset.label} (not installed)`;
+      }
+    } catch {
+      // server offline; leave the options usable
+    }
   }
 
   observer = new MutationObserver((records) => {
@@ -893,10 +944,22 @@
       return !svg || svg.childElementCount === 0;
     },
     configure,
+    refreshPanel: syncPanel,
     myTurn: (turn) => {
       const board = findBoard();
       if (!board) return true;
       return coachable(board, turn);
+    },
+    coachedColor: () => {
+      const board = findBoard();
+      return board ? myColor(board) : "w";
+    },
+    orientation: () => {
+      const board = findBoard();
+      return board ? isFlipped(board) : false;
+    },
+    invalidate: () => {
+      boardRevision++;
     },
     destroy: () => {
       observer?.disconnect();
