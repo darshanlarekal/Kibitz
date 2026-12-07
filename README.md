@@ -13,7 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-173F35?style=flat-square"></a>
   <img alt="Node 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A518-173F35?style=flat-square">
-  <img alt="Chromium and Firefox" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox-D9A84E?style=flat-square">
+  <img alt="Chromium and Firefox preview" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20preview-D9A84E?style=flat-square">
   <img alt="Stockfish, Maia 1 and Maia 3" src="https://img.shields.io/badge/engines-Stockfish%20%7C%20Maia-173F35?style=flat-square">
   <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-D9A84E?style=flat-square"></a>
 </p>
@@ -62,7 +62,7 @@
 - Separate board readers for lichess and chess.com.
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
-- Chromium 103+ and Firefox 140+ from the same extension code.
+- Chromium 103+ and a Firefox 140+ preview from the same extension code.
 
 ---
 
@@ -76,9 +76,10 @@ the [0.9.0 release notes](docs/releases/0.9.0.md).
    [manual setup](#manual-setup).
 2. Chromium: extract `kibitz-chromium-<version>.zip`, open
    `chrome://extensions`, turn on Developer mode, and load the folder.
-3. Firefox: open `kibitz-firefox-<version>.xpi` and approve the signed
-   install. For a local build, load `dist/firefox/manifest.json` from
-   `about:debugging#/runtime/this-firefox`.
+3. Firefox 140+ preview: extract `kibitz-firefox-<version>-preview.zip`, open
+   `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on, and
+   select `manifest.json`. It disappears when Firefox restarts. A signed XPI
+   is planned for 0.9.1.
 4. Open lichess or chess.com and refresh the page.
 
 Release files are listed in `SHA256SUMS.txt`; verify them with
@@ -204,15 +205,16 @@ Chromium:
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Choose Load unpacked and select `dist/chromium/`.
 
-Firefox 140 or newer:
+Firefox 140+ preview:
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Choose Load Temporary Add-on and select `dist/firefox/manifest.json`.
 
 The build writes `dist/kibitz-chromium-<version>.zip` and
-`dist/kibitz-firefox-<version>.zip`. Temporary Firefox add-ons disappear when
-Firefox restarts; a normal install needs a signed build from
-addons.mozilla.org.
+`dist/kibitz-firefox-<version>.zip`; the 0.9.0 release publishes the Firefox
+package as `kibitz-firefox-0.9.0-preview.zip`. Temporary Firefox add-ons
+disappear when Firefox restarts. A signed XPI for normal installation is
+planned for 0.9.1.
 
 After changing `overlay.js`, `extension/driver.js`, or the chess.com sources,
 run `npm run build:packages`, press reload on the Kibitz card, and refresh the
@@ -221,6 +223,9 @@ site. For Firefox, reload the temporary add-on.
 The standalone coach board is at http://localhost:4173 after `npm start`.
 
 ### Signing the Firefox build
+
+0.9.0 ships Chromium plus a temporary Firefox preview, so this step is not
+required for this release. It is used for the signed Firefox package in 0.9.1.
 
 Create an AMO API key and secret in the
 [Firefox developer hub](https://addons.mozilla.org/developers/addons), then
@@ -577,7 +582,7 @@ run at any time:
 
 ## Roadmap
 
-- `0.9.1`: overlay hotkeys and low-time adaptive depth.
+- `0.9.1`: signed Firefox XPI, overlay hotkeys, and low-time adaptive depth.
 - `0.10.0`: optional LLM coaching with memory and study guides.
 - Later: move verdicts, threat hints, and one-line move reasons.
 

@@ -10,8 +10,9 @@ with Stockfish, Maia 1, and Maia 3 running on the user's machine.
 
 ### Added
 
-- Firefox 140+ support, including a Gecko manifest, AMO package, and
-  `data_collection_permissions: none`.
+- Firefox 140+ preview support, including a Gecko manifest and
+  `data_collection_permissions: none`. The 0.9.0 Firefox package is a
+  temporary add-on; a signed XPI is planned for 0.9.1.
 - A shared extension background relay for hints, engine switching, and engine
   lists. This is required because Firefox blocks localhost requests from
   content scripts.
@@ -86,11 +87,12 @@ with Stockfish, Maia 1, and Maia 3 running on the user's machine.
 - Two tabs changing different settings at the same instant can overwrite each
   other's full config snapshot.
 - Sideloaded Chromium builds and temporary Firefox add-ons do not auto-update.
-- Firefox needs a signed XPI for a normal install.
+- Firefox 0.9.0 is a temporary add-on preview. It disappears when Firefox
+  restarts. A signed XPI is planned for 0.9.1.
 
 ### Deferred
 
-- Overlay hotkeys and low-time adaptive depth: `0.9.1`.
+- Signed Firefox XPI, overlay hotkeys, and low-time adaptive depth: `0.9.1`.
 - LLM coaching with memory and study guides: `0.10.0`.
 
 [0.9.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.0
