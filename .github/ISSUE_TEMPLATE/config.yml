@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup, engines and troubleshooting
+    url: https://github.com/darshanlarekal/Kibitz#readme
+    about: Read this before opening a setup or engine issue.
+  - name: Fair play and disclaimer
+    url: https://github.com/darshanlarekal/Kibitz/blob/main/DISCLAIMER.md
+    about: Kibitz is for analysis and unrated play, not live rated games.
+  - name: Contributing guide
+    url: https://github.com/darshanlarekal/Kibitz/blob/main/CONTRIBUTING.md
+    about: Development setup, testing and pull request expectations.

@@ -1,0 +1,90 @@
+name: Bug report
+description: Something is broken in the extension, server, setup, or an engine.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do not paste tokens, passwords, or private account data.
+        If this is about a live game, remove player names and game links before posting.
+
+  - type: dropdown
+    id: site
+    attributes:
+      label: Site
+      description: Where did the problem happen?
+      options:
+        - lichess
+        - chess.com
+        - Both sites
+        - Setup or server, not site-specific
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Kibitz version
+      description: Open the K panel or toolbar popup and copy the version line.
+      placeholder: "0.8.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - Stockfish Lite
+        - Stockfish Full
+        - Maia 1
+        - Maia 3 5M
+        - Maia 3 23M
+        - Maia 3 79M
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, in order?
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, screenshots, or a short recording
+      description: Include the tail of the server log if relevant. Remove anything private.
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I reloaded the extension and refreshed the page.
+        - label: I ran `./scripts/setup.sh --verify`.
+        - label: This is not a request to hide engine assistance in live rated games.
+          required: true
