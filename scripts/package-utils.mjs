@@ -1,0 +1,57 @@
+// Shared helpers for the Chromium and Firefox release packages.
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const root = path.dirname(here);
+export const extensionDir = path.join(root, "extension");
+export const distDir = path.join(root, "dist");
+
+const RUNTIME_FILES = [
+  "background.js",
+  "content.js",
+  "chesscom-content.js",
+  "popup.html",
+  "popup.css",
+  "popup.js",
+];
+
+export async function readProject() {
+  const [manifestRaw, packageRaw] = await Promise.all([
+    readFile(path.join(extensionDir, "manifest.json"), "utf8"),
+    readFile(path.join(root, "package.json"), "utf8"),
+  ]);
+  const manifest = JSON.parse(manifestRaw);
+  const pkg = JSON.parse(packageRaw);
+  if (manifest.version !== pkg.version) {
+    throw new Error(`manifest ${manifest.version} does not match package ${pkg.version}`);
+  }
+  return { manifest, pkg };
+}
+
+export async function stage(out, manifest) {
+  await rm(out, { recursive: true, force: true });
+  await mkdir(out, { recursive: true });
+  for (const file of RUNTIME_FILES) {
+    await cp(path.join(extensionDir, file), path.join(out, file));
+  }
+  await cp(path.join(extensionDir, "icons"), path.join(out, "icons"), { recursive: true });
+  await writeFile(path.join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+export async function zipDir(out, name) {
+  const zipPath = path.join(distDir, name);
+  await rm(zipPath, { force: true });
+  try {
+    execFileSync("zip", ["-qr", zipPath, "."], { cwd: out, stdio: "pipe" });
+    return zipPath;
+  } catch (error) {
+    if (error?.code === "ENOENT") {
+      console.log(`zip not found; ${path.relative(root, out)} is ready as a folder.`);
+      return null;
+    }
+    throw error;
+  }
+}

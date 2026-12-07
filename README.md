@@ -171,29 +171,28 @@ If you prefer to do it yourself:
 
 ```
 npm install
-npm run build:ext
-npm run build:firefox
+npm run build:packages
 npm start
 ```
 
 Chromium:
 
 1. Open `chrome://extensions` and turn on Developer mode.
-2. Choose Load unpacked and select the `extension/` folder.
+2. Choose Load unpacked and select `dist/chromium/`.
 
 Firefox 140 or newer:
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Choose Load Temporary Add-on and select `dist/firefox/manifest.json`.
 
-The Firefox build also writes `dist/kibitz-firefox-<version>.zip` for an AMO
-upload. Temporary add-ons disappear when Firefox restarts; a normal install
-needs a signed build from addons.mozilla.org.
+The build writes `dist/kibitz-chromium-<version>.zip` and
+`dist/kibitz-firefox-<version>.zip`. Temporary Firefox add-ons disappear when
+Firefox restarts; a normal install needs a signed build from
+addons.mozilla.org.
 
 After changing `overlay.js`, `extension/driver.js`, or the chess.com sources,
-run `npm run build:ext`, press reload on the Kibitz card, and refresh the
-site. For Firefox, run `npm run build:firefox` and reload the temporary
-add-on.
+run `npm run build:packages`, press reload on the Kibitz card, and refresh the
+site. For Firefox, reload the temporary add-on.
 
 The standalone coach board is at http://localhost:4173 after `npm start`.
 
@@ -489,12 +488,17 @@ and it also supports chess.com.
 - `extension/popup.html`, `popup.css`, `popup.js` - toolbar popup.
 - `extension/icons/` - toolbar and store icons.
 - `scripts/build-extension.mjs` - builds both content scripts.
+- `scripts/build-chromium.mjs` - builds the Chromium folder and zip.
 - `scripts/build-firefox.mjs` - builds the Firefox folder and AMO zip.
+- `scripts/package-utils.mjs` - shared browser package staging.
+- `scripts/checksums.mjs` - writes `dist/SHA256SUMS.txt`.
+- `scripts/sign-firefox.sh` - signs the Firefox build through AMO.
 - `scripts/setup.sh` - interactive installer and doctor.
 - `scripts/setup-maia.sh` - lc0 and Maia 1 setup.
 - `scripts/setup-maia3.sh` - Python and Maia 3 setup.
 - `engines/` - local engine builds and networks, gitignored.
-- `dist/` - generated Firefox folder and zip, gitignored.
+- `dist/` - generated Chromium and Firefox folders, zips, and checksums,
+  gitignored.
 - `assets/` - logo, mark, and the demo GIF.
 - `LICENSE` - MIT.
 - `DISCLAIMER.md` - fair play and liability notice.

@@ -389,10 +389,10 @@ setup_standard() {
 
   run_step "Building the extension" npm run build:ext || return 1
   run_step "Checking generated scripts" bash -c 'node --check extension/content.js && node --check extension/chesscom-content.js' || return 1
-  run_step "Building the Firefox package" npm run build:firefox || return 1
+  run_step "Building browser packages" npm run build:packages || return 1
 
   local missing=0
-  for file in extension/content.js extension/chesscom-content.js extension/background.js extension/manifest.json dist/firefox/manifest.json; do
+  for file in extension/content.js extension/chesscom-content.js extension/background.js extension/manifest.json dist/chromium/manifest.json dist/firefox/manifest.json; do
     if [ ! -f "$file" ]; then
       fail "Missing build output: $file"
       missing=1
@@ -518,13 +518,13 @@ setup_all() {
 install_help() {
   section "Load the extension"
   box_top
-  box_row "Chromium folder"
-  box_row "  $ROOT/extension"
-  box_row "Firefox folder"
+  box_row "Chromium package"
+  box_row "  $ROOT/dist/chromium"
+  box_row "Firefox package"
   box_row "  $ROOT/dist/firefox"
   box_bottom
   info "Chromium: chrome://extensions -> Developer mode -> Load unpacked."
-  info "          Choose $ROOT/extension."
+  info "          Choose $ROOT/dist/chromium or $ROOT/extension."
   info "Firefox:  about:debugging#/runtime/this-firefox"
   info "          Load Temporary Add-on -> dist/firefox/manifest.json."
   info "Reload the extension after every rebuild, then refresh the site."

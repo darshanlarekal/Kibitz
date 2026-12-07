@@ -156,10 +156,9 @@
     depthSelect.disabled = maia || maia3;
     depthSelect.title = maia || maia3 ? "Maia uses a fixed policy; depth does not apply." : "";
     if (!maia3EloSelect.options.length) {
-      maia3EloSelect.innerHTML = Array.from({ length: 21 }, (_, index) => {
-        const rating = 600 + index * 100;
-        return `<option value="${rating}">${rating}</option>`;
-      }).join("");
+      for (let rating = 600; rating <= 2600; rating += 100) {
+        maia3EloSelect.add(new Option(String(rating), String(rating)));
+      }
     }
     maia3EloRow.hidden = !maia3;
     maia3EloSelect.value = String(config.maia3Elo || 1500);

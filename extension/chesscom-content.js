@@ -860,52 +860,115 @@
     button.setAttribute("aria-label", "Kibitz coach settings");
     button.setAttribute("aria-expanded", "false");
 
-    const panel = document.createElement("div");
-    panel.className = "kibitz-panel";
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const makeOption = (value, label) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      return option;
+    };
+    const makeRow = (labelText, id, control) => {
+      const wrap = make("div", "kibitz-row");
+      const label = make("label", "", labelText);
+      label.htmlFor = id;
+      wrap.append(label, control);
+      return wrap;
+    };
+
+    const panel = make("div", "kibitz-panel");
     panel.hidden = true;
-    panel.innerHTML = `
-      <div class="kibitz-odds" hidden>
-        <div class="kibitz-odds-head"><span>Win odds</span><span class="kibitz-odds-score"></span></div>
-        <div class="kibitz-odds-bar"><span></span></div>
-        <div class="kibitz-odds-legend">
-          <span>White <b class="kibitz-odds-white">50%</b></span>
-          <span>Black <b class="kibitz-odds-black">50%</b></span>
-        </div>
-      </div>
-      <div class="kibitz-row"><span>Top moves</span><div class="kibitz-seg" role="group" aria-label="Number of moves shown">
-        ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}">${n}</button>`).join("")}
-      </div></div>
-      <div class="kibitz-row"><label for="kibitz-engine">Engine</label><select id="kibitz-engine">
-        <option value="lite">SF Lite</option>
-        <option value="full">SF Full</option>
-        <optgroup label="Maia">
-          <option value="maia-1100">Maia 1100</option>
-          <option value="maia-1200">Maia 1200</option>
-          <option value="maia-1300">Maia 1300</option>
-          <option value="maia-1400">Maia 1400</option>
-          <option value="maia-1500">Maia 1500</option>
-          <option value="maia-1600">Maia 1600</option>
-          <option value="maia-1700">Maia 1700</option>
-          <option value="maia-1800">Maia 1800</option>
-          <option value="maia-1900">Maia 1900</option>
-        </optgroup>
-        <optgroup label="Maia 3">
-          <option value="maia3-5m">Maia 3 5M</option>
-          <option value="maia3-23m">Maia 3 23M</option>
-          <option value="maia3-79m">Maia 3 79M</option>
-        </optgroup>
-      </select></div>
-      <div class="kibitz-row" id="kibitz-maia3-row"><label for="kibitz-maia3-elo">Maia 3 Elo</label><select id="kibitz-maia3-elo"></select></div>
-      <div class="kibitz-row"><label for="kibitz-opp">Opponent hints</label><input id="kibitz-opp" type="checkbox"></div>
-      <div class="kibitz-row"><label for="kibitz-color">Coach</label><select id="kibitz-color">
-        <option value="auto">Auto</option><option value="white">White</option><option value="black">Black</option>
-      </select></div>
-      <div class="kibitz-row"><label for="kibitz-depth">Depth</label><select id="kibitz-depth"></select></div>
-      <div class="kibitz-actions">
-        <button type="button" class="kibitz-btn" id="kibitz-copy-fen">Copy FEN</button>
-        <a class="kibitz-btn" id="kibitz-open-analysis" href="https://lichess.org/analysis" target="_blank" rel="noreferrer">Open analysis</a>
-      </div>
-      <div class="kibitz-build">Kibitz v${BUILD}</div>`;
+
+    const odds = make("div", "kibitz-odds");
+    odds.hidden = true;
+    const oddsHead = make("div", "kibitz-odds-head");
+    oddsHead.append(make("span", "", "Win odds"), make("span", "kibitz-odds-score"));
+    const oddsBar = make("div", "kibitz-odds-bar");
+    oddsBar.append(make("span"));
+    const oddsLegend = make("div", "kibitz-odds-legend");
+    const oddsSide = (label, className) => {
+      const side = make("span", "", `${label} `);
+      side.append(make("b", className, "50%"));
+      return side;
+    };
+    oddsLegend.append(oddsSide("White", "kibitz-odds-white"), oddsSide("Black", "kibitz-odds-black"));
+    odds.append(oddsHead, oddsBar, oddsLegend);
+
+    const movesRow = make("div", "kibitz-row");
+    movesRow.append(make("span", "", "Top moves"));
+    const movesSeg = make("div", "kibitz-seg");
+    movesSeg.setAttribute("role", "group");
+    movesSeg.setAttribute("aria-label", "Number of moves shown");
+    for (const n of [1, 2, 3, 4, 5]) {
+      const moveButton = make("button", "", String(n));
+      moveButton.type = "button";
+      moveButton.dataset.n = String(n);
+      movesSeg.append(moveButton);
+    }
+    movesRow.append(movesSeg);
+
+    const engineSelect = make("select");
+    engineSelect.id = "kibitz-engine";
+    engineSelect.append(makeOption("lite", "SF Lite"), makeOption("full", "SF Full"));
+    const maiaGroup = make("optgroup");
+    maiaGroup.label = "Maia";
+    for (let rating = 1100; rating <= 1900; rating += 100) {
+      maiaGroup.append(makeOption(`maia-${rating}`, `Maia ${rating}`));
+    }
+    engineSelect.append(maiaGroup);
+    const maia3Group = make("optgroup");
+    maia3Group.label = "Maia 3";
+    for (const [id, label] of [
+      ["maia3-5m", "Maia 3 5M"],
+      ["maia3-23m", "Maia 3 23M"],
+      ["maia3-79m", "Maia 3 79M"],
+    ]) {
+      maia3Group.append(makeOption(id, label));
+    }
+    engineSelect.append(maia3Group);
+
+    const maia3EloSelect = make("select");
+    maia3EloSelect.id = "kibitz-maia3-elo";
+    const maia3Row = makeRow("Maia 3 Elo", "kibitz-maia3-elo", maia3EloSelect);
+    maia3Row.id = "kibitz-maia3-row";
+
+    const opponentInput = make("input");
+    opponentInput.id = "kibitz-opp";
+    opponentInput.type = "checkbox";
+
+    const colorSelect = make("select");
+    colorSelect.id = "kibitz-color";
+    colorSelect.append(makeOption("auto", "Auto"), makeOption("white", "White"), makeOption("black", "Black"));
+
+    const depthSelect = make("select");
+    depthSelect.id = "kibitz-depth";
+
+    const actions = make("div", "kibitz-actions");
+    const copyFenButton = make("button", "kibitz-btn", "Copy FEN");
+    copyFenButton.type = "button";
+    copyFenButton.id = "kibitz-copy-fen";
+    const analysisAnchor = make("a", "kibitz-btn", "Open analysis");
+    analysisAnchor.id = "kibitz-open-analysis";
+    analysisAnchor.href = "https://lichess.org/analysis";
+    analysisAnchor.target = "_blank";
+    analysisAnchor.rel = "noreferrer";
+    actions.append(copyFenButton, analysisAnchor);
+
+    panel.append(
+      odds,
+      movesRow,
+      makeRow("Engine", "kibitz-engine", engineSelect),
+      maia3Row,
+      makeRow("Opponent hints", "kibitz-opp", opponentInput),
+      makeRow("Coach", "kibitz-color", colorSelect),
+      makeRow("Depth", "kibitz-depth", depthSelect),
+      actions,
+      make("div", "kibitz-build", `Kibitz v${BUILD}`)
+    );
 
     let suppressClick = false;
     attachDrag(
@@ -997,10 +1060,9 @@
     if (maia3Row && maia3Elo) {
       maia3Row.hidden = !String(config.engine || "").startsWith("maia3-");
       if (!maia3Elo.options.length) {
-        maia3Elo.innerHTML = Array.from({ length: 21 }, (_, index) => {
-          const value = 600 + index * 100;
-          return `<option value="${value}">${value}</option>`;
-        }).join("");
+        for (let rating = 600; rating <= 2600; rating += 100) {
+          maia3Elo.add(new Option(String(rating), String(rating)));
+        }
       }
       maia3Elo.value = String(config.maia3Elo || 1500);
     }
@@ -1019,7 +1081,7 @@
     depths.sort((a, b) => a - b);
     const wanted = depths.join(",");
     if ([...select.options].map((option) => option.value).join(",") !== wanted) {
-      select.innerHTML = depths.map((d) => `<option value="${d}">${d}</option>`).join("");
+      select.replaceChildren(...depths.map((depth) => new Option(String(depth), String(depth))));
     }
     select.value = String(config.depth);
     void refreshEngineOptions();

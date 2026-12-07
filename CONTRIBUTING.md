@@ -12,14 +12,14 @@ to hide engine assistance in live rated games.
 
 ```
 ./scripts/setup.sh --standard
-npm run build:ext
+npm run build:packages
 ```
 
-Load `extension/` once in `chrome://extensions` with Developer mode on. For
-Firefox, run `npm run build:firefox` and load `dist/firefox/manifest.json`
-from `about:debugging#/runtime/this-firefox` as a temporary add-on. After
-changing a source file, rebuild, reload the extension, and refresh the site.
-Content scripts stay cached until the extension is reloaded.
+Load `dist/chromium/` once in `chrome://extensions` with Developer mode on.
+For Firefox, load `dist/firefox/manifest.json` from
+`about:debugging#/runtime/this-firefox` as a temporary add-on. After changing
+a source file, rebuild, reload the extension, and refresh the site. Content
+scripts stay cached until the extension is reloaded.
 
 The doctor is safe to run at any time:
 
@@ -39,7 +39,10 @@ The doctor is safe to run at any time:
 - `extension/background.js` relays local server requests, because Firefox
   blocks content scripts from reaching localhost.
 - `scripts/build-extension.mjs` builds both content scripts.
-- `scripts/build-firefox.mjs` builds the Firefox folder and AMO zip.
+- `scripts/build-chromium.mjs` and `scripts/build-firefox.mjs` build the
+  browser packages.
+- `scripts/checksums.mjs` writes `dist/SHA256SUMS.txt`.
+- `scripts/sign-firefox.sh` signs the Firefox build through AMO.
 - `scripts/setup.sh`, `setup-maia.sh`, and `setup-maia3.sh` handle installation.
 - `engines/` contains local engine builds and networks. It is gitignored.
 
