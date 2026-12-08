@@ -1601,7 +1601,11 @@
     }
 
     const maiaEngine = String(engine).startsWith("maia");
-    const quickDepth = lowTime ? requestedDepth : Math.max(6, Math.min(QUICK_DEPTH, baseDepth - 2));
+    // When the opponent is to move and their arrows are hidden, the only
+    // consumer of this search is the win odds. Use the configured depth for
+    // that single request so the odds do not change with Opponent hints.
+    const quickDepth =
+      lowTime || !myTurn ? requestedDepth : Math.max(6, Math.min(QUICK_DEPTH, baseDepth - 2));
     status("requesting");
     try {
       const quick = await requestHint(query, quickDepth, requestedMultiPv, engine, elo, temperature, topP);
@@ -1634,8 +1638,8 @@
       overlay.refreshPanel?.();
       status(`drawn-quick:${quick.lines?.length ?? 1}`);
       if (!myTurn) {
-        // Opponent's turn: the overlay drew the odds only. Skip the deep
-        // search until the position belongs to the coached side.
+        // Opponent's turn: this request already used the configured depth
+        // and the overlay drew odds only, so there is no deeper pass to run.
         return status("odds-only");
       }
     } catch (error) {

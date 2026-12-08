@@ -12,6 +12,8 @@ All notable changes to Kibitz are documented here. The project follows
   suggestion, and the state survives reloads in the same tab. A tab opened
   after the piece already returned can still be wrong until the next observed
   move.
+- Win odds use the configured depth on the opponent's turn even when Opponent
+  hints is off, so toggling the arrows no longer changes the prediction.
 
 ## [0.9.2] - 2026-12-08
 
