@@ -13,7 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-173F35?style=flat-square"></a>
   <img alt="Node 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A518-173F35?style=flat-square">
-  <img alt="Chromium and Firefox preview" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20preview-D9A84E?style=flat-square">
+  <img alt="Chromium and signed Firefox 0.9.0" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.9.0-D9A84E?style=flat-square">
   <img alt="Stockfish, Maia 1 and Maia 3" src="https://img.shields.io/badge/engines-Stockfish%20%7C%20Maia-173F35?style=flat-square">
   <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-D9A84E?style=flat-square"></a>
 </p>
@@ -62,7 +62,8 @@
 - Separate board readers for lichess and chess.com.
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
-- Chromium 103+ and a Firefox 140+ preview from the same extension code.
+- Chromium 103+ and Firefox 140+ from the same extension code; the 0.9.0
+  Firefox package is signed.
 - Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `R` re-sample.
 - Low-time Stockfish fallback: depth 8 under 20 seconds, one move under 10.
 
@@ -70,18 +71,20 @@
 
 ## Install a release
 
-Download the latest release from
+Download a release from
 [GitHub Releases](https://github.com/darshanlarekal/Kibitz/releases) and read
-the [0.9.1 release notes](docs/releases/0.9.1.md).
+its notes.
 
 1. Set up the server with the [quick start](#quick-start) or
    [manual setup](#manual-setup).
 2. Chromium: extract `kibitz-chromium-<version>.zip`, open
    `chrome://extensions`, turn on Developer mode, and load the folder.
-3. Firefox 140+ preview: extract `kibitz-firefox-<version>-preview.zip`, open
-   `about:debugging#/runtime/this-firefox`, choose Load Temporary Add-on, and
-   select `manifest.json`. It disappears when Firefox restarts. A signed XPI
-   will be released when AMO review completes.
+3. Firefox 140+: install the signed `kibitz-firefox-0.9.0.xpi` from the
+   [v0.9.0 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.0)
+   by opening it in Firefox. The 0.9.1 release still ships
+   `kibitz-firefox-0.9.1-preview.zip`; load it through
+   `about:debugging#/runtime/this-firefox` as a temporary add-on until a newer
+   signed build is available.
 4. Open lichess or chess.com and refresh the page.
 
 Release files are listed in `SHA256SUMS.txt`; verify them with
@@ -207,7 +210,7 @@ Chromium:
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Choose Load unpacked and select `dist/chromium/`.
 
-Firefox 140+ preview:
+Firefox 140+ local build:
 
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Choose Load Temporary Add-on and select `dist/firefox/manifest.json`.
@@ -215,8 +218,9 @@ Firefox 140+ preview:
 The build writes `dist/kibitz-chromium-<version>.zip` and
 `dist/kibitz-firefox-<version>.zip`; the 0.9.1 release publishes the Firefox
 package as `kibitz-firefox-0.9.1-preview.zip`. Temporary Firefox add-ons
-disappear when Firefox restarts. A signed XPI for normal installation will be
-released when AMO review completes.
+disappear when Firefox restarts. The v0.9.0 release includes the signed
+`kibitz-firefox-0.9.0.xpi` for normal installation; newer releases publish a
+signed XPI after AMO signs them.
 
 After changing `overlay.js`, `extension/driver.js`, or the chess.com sources,
 run `npm run build:packages`, press reload on the Kibitz card, and refresh the
@@ -227,8 +231,9 @@ The standalone coach board is at http://localhost:4173 after `npm start`.
 ### Signing the Firefox build
 
 0.9.1 ships Chromium plus a temporary Firefox preview, so this step is not
-required for this release. It produces the signed Firefox package, which will
-be released when AMO review completes.
+required for this release. 0.9.0 was signed and published as
+`kibitz-firefox-0.9.0.xpi`; newer versions follow the same flow and are
+published after AMO signs them.
 
 Create an AMO API key and secret in the
 [Firefox developer hub](https://addons.mozilla.org/developers/addons), then
@@ -607,7 +612,8 @@ run at any time:
 ## Roadmap
 
 - `0.10.0`: optional LLM coaching with memory and study guides.
-- Signed Firefox XPI: released when AMO review completes, not tied to a version.
+- Signed Firefox XPI: 0.9.0 is published; sign each newer release after AMO
+  review.
 - Later: move verdicts, threat hints, and one-line move reasons.
 
 LLM coaching is not part of 0.9.1. It will be opt-in and will not run during
