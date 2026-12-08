@@ -320,8 +320,8 @@ __kibitzOverlay.configure({
 });
 ```
 
-`myColor` defaults to `"auto"`, which follows the board orientation or the
-remembered color for the current game.
+`myColor` defaults to `"auto"`, which follows the side at the bottom of the
+board. Set `"white"` or `"black"` to pin a side.
 
 ---
 
