@@ -402,7 +402,80 @@
   const stablePosition = { board: null, lastMove: null, fen: null };
   let transientRead = false;
 
+  // A board position cannot tell a rook that never moved from one that moved
+  // and came back home. Keep a monotonic per-game record of lost rights and
+  // merge it with every stable read. Session storage keeps the record across
+  // reloads in the same tab.
+  const CASTLING_KEY = "kibitz.castling.";
+  const castlingLost = { K: false, Q: false, k: false, q: false };
+  let castlingGameId = null;
+
+  function gameIdFromPath() {
+    const match = location.pathname.match(/^\/(?:game\/)?([A-Za-z0-9]{8}(?:[A-Za-z0-9]{4})?)(?:\/|$)/);
+    if (!match) return null;
+    return ["analysis", "training", "practice"].includes(match[1]) ? null : match[1];
+  }
+
+  function resetCastlingState() {
+    const id = gameIdFromPath();
+    if (id === castlingGameId) return;
+    castlingGameId = id;
+    for (const key of Object.keys(castlingLost)) castlingLost[key] = false;
+    if (!id) return;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(CASTLING_KEY + id) || "null");
+      if (stored && typeof stored === "object") {
+        for (const key of Object.keys(castlingLost)) castlingLost[key] = stored[key] === true;
+      }
+    } catch {
+      // storage unavailable: start from the current board
+    }
+  }
+
+  function saveCastlingState() {
+    if (!castlingGameId) return;
+    try {
+      sessionStorage.setItem(CASTLING_KEY + castlingGameId, JSON.stringify(castlingLost));
+    } catch {
+      // storage unavailable
+    }
+  }
+
+  // Rights only ever go from available to lost. A transient or mid-drag
+  // layout never reaches this; readBoardFen calls it after a plausible read.
+  function syncCastlingLost(grid) {
+    let changed = false;
+    const lose = (key) => {
+      if (castlingLost[key]) return;
+      castlingLost[key] = true;
+      changed = true;
+    };
+    if (grid[0][4] !== "K") {
+      lose("K");
+      lose("Q");
+    }
+    if (grid[7][4] !== "k") {
+      lose("k");
+      lose("q");
+    }
+    if (grid[0][7] !== "R") lose("K");
+    if (grid[0][0] !== "R") lose("Q");
+    if (grid[7][7] !== "r") lose("k");
+    if (grid[7][0] !== "r") lose("q");
+    return changed;
+  }
+
+  function castlingField(grid) {
+    let castling = "";
+    if (!castlingLost.K && grid[0][4] === "K" && grid[0][7] === "R") castling += "K";
+    if (!castlingLost.Q && grid[0][4] === "K" && grid[0][0] === "R") castling += "Q";
+    if (!castlingLost.k && grid[7][4] === "k" && grid[7][7] === "r") castling += "k";
+    if (!castlingLost.q && grid[7][4] === "k" && grid[7][0] === "r") castling += "q";
+    return castling;
+  }
+
   function resetPositionState(board) {
+    resetCastlingState();
     stablePosition.board = board;
     stablePosition.lastMove = null;
     stablePosition.fen = null;
@@ -510,17 +583,6 @@
       }
     }
 
-    let castling = "";
-    if (grid[0][4] === "K") {
-      if (grid[0][7] === "R") castling += "K";
-      if (grid[0][0] === "R") castling += "Q";
-    }
-    if (grid[7][4] === "k") {
-      if (grid[7][7] === "r") castling += "k";
-      if (grid[7][0] === "r") castling += "q";
-    }
-
-    const fen = `${placement} ${turn} ${castling || "-"} ${enPassant} 0 1`;
     const lastMoveKey = `${placement}|${lastSquares
       .map((square) => `${square.file},${square.rank},${grid[square.rank][square.file] || ""}`)
       .sort()
@@ -529,7 +591,8 @@
     if (stablePosition.fen && lastMoveKey === stablePosition.lastMove) {
       // No completed move since the last read. If the layout changed anyway,
       // a piece is mid-drag or mid-animation: keep the stable position and
-      // let the caller recheck once it settles.
+      // let the caller recheck once it settles. Never infer rights here.
+      const fen = `${placement} ${turn} ${castlingField(grid) || "-"} ${enPassant} 0 1`;
       transientRead = fen !== stablePosition.fen;
       return stablePosition.fen;
     }
@@ -538,6 +601,8 @@
       return stablePosition.fen ?? null;
     }
 
+    if (syncCastlingLost(grid)) saveCastlingState();
+    const fen = `${placement} ${turn} ${castlingField(grid) || "-"} ${enPassant} 0 1`;
     transientRead = false;
     stablePosition.lastMove = lastMoveKey;
     stablePosition.fen = fen;

@@ -3,6 +3,16 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Lichess castling rights are tracked while the overlay is open. A king or
+  rook that moved and returned no longer produces an illegal castling
+  suggestion, and the state survives reloads in the same tab. A tab opened
+  after the piece already returned can still be wrong until the next observed
+  move.
+
 ## [0.9.2] - 2026-12-08
 
 ### Changed
