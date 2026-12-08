@@ -13,7 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-173F35?style=flat-square"></a>
   <img alt="Node 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A518-173F35?style=flat-square">
-  <img alt="Chromium and signed Firefox 0.9.0" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.9.0-D9A84E?style=flat-square">
+  <img alt="Chromium and signed Firefox 0.9.2" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.9.2-D9A84E?style=flat-square">
   <img alt="Stockfish, Maia 1 and Maia 3" src="https://img.shields.io/badge/engines-Stockfish%20%7C%20Maia-173F35?style=flat-square">
   <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-D9A84E?style=flat-square"></a>
 </p>
@@ -62,7 +62,7 @@
 - Separate board readers for lichess and chess.com.
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
-- Chromium 103+ and Firefox 140+ from the same extension code; the 0.9.0
+- Chromium 103+ and Firefox 140+ from the same extension code; the 0.9.2
   Firefox package is signed.
 - Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `R` re-sample.
 - Low-time Stockfish fallback: depth 8 under 20 seconds, one move under 10.
@@ -79,12 +79,10 @@ its notes.
    [manual setup](#manual-setup).
 2. Chromium: extract `kibitz-chromium-<version>.zip`, open
    `chrome://extensions`, turn on Developer mode, and load the folder.
-3. Firefox 140+: install the signed `kibitz-firefox-0.9.0.xpi` from the
-   [v0.9.0 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.0)
-   by opening it in Firefox. The 0.9.1 release still ships
-   `kibitz-firefox-0.9.1-preview.zip`; load it through
-   `about:debugging#/runtime/this-firefox` as a temporary add-on until a newer
-   signed build is available.
+3. Firefox 140+: download `kibitz-firefox-0.9.2.xpi` from the latest release
+   and open it with Firefox, or use `about:addons` and choose gear →
+   Install Add-on From File. It stays after Firefox restarts. Older preview
+   builds remain in the 0.9.0 and 0.9.1 releases.
 4. Open lichess or chess.com and refresh the page.
 
 Release files are listed in `SHA256SUMS.txt`; verify them with
@@ -218,9 +216,8 @@ Firefox 140+ local build:
 The build writes `dist/kibitz-chromium-<version>.zip` and
 `dist/kibitz-firefox-<version>.zip`; the 0.9.1 release publishes the Firefox
 package as `kibitz-firefox-0.9.1-preview.zip`. Temporary Firefox add-ons
-disappear when Firefox restarts. The v0.9.0 release includes the signed
-`kibitz-firefox-0.9.0.xpi` for normal installation; newer releases publish a
-signed XPI after AMO signs them.
+disappear when Firefox restarts. The 0.9.2 release publishes the signed
+`kibitz-firefox-0.9.2.xpi` for normal installation.
 
 After changing `overlay.js`, `extension/driver.js`, or the chess.com sources,
 run `npm run build:packages`, press reload on the Kibitz card, and refresh the
@@ -230,10 +227,9 @@ The standalone coach board is at http://localhost:4173 after `npm start`.
 
 ### Signing the Firefox build
 
-0.9.1 ships Chromium plus a temporary Firefox preview, so this step is not
-required for this release. 0.9.0 was signed and published as
-`kibitz-firefox-0.9.0.xpi`; newer versions follow the same flow and are
-published after AMO signs them.
+0.9.2 is already signed and published as `kibitz-firefox-0.9.2.xpi`, so this
+step is only needed for a newer version. Newer versions follow the same flow
+and are published after AMO signs them.
 
 Create an AMO API key and secret in the
 [Firefox developer hub](https://addons.mozilla.org/developers/addons), then
@@ -612,7 +608,7 @@ run at any time:
 ## Roadmap
 
 - `0.10.0`: optional LLM coaching with memory and study guides.
-- Signed Firefox XPI: 0.9.0 is published; sign each newer release after AMO
+- Signed Firefox XPI: 0.9.2 is published; sign each newer release after AMO
   review.
 - Later: move verdicts, threat hints, and one-line move reasons.
 

@@ -18,6 +18,11 @@ All notable changes to Kibitz are documented here. The project follows
   color could coach the opponent while the player's own turn showed no
   arrows. The K panel now shows the color Auto picked.
 
+### Notes
+
+- Firefox 0.9.2 is signed by AMO and ships as `kibitz-firefox-0.9.2.xpi` on
+  the release page. The signed 0.9.0 XPI remains available.
+
 ## [0.9.1] - 2026-12-07
 
 ### Added
