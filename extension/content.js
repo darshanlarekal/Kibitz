@@ -590,14 +590,11 @@
       return true;
     }
 
-    // Only coach the side the player controls, unless this is analysis or
-    // opponent hints are on.
+    // Win odds follow the position even on the opponent's turn. Arrows and
+    // chips stay gated to the coached side unless Opponent hints is on.
     const turn = data.turn;
-    if (turn && !coachable(board, turn)) {
-      hideOdds();
-      return true;
-    }
     updateOdds(data);
+    if (turn && !coachable(board, turn)) return true;
 
     const black = isFlipped(board);
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
@@ -1469,13 +1466,11 @@
     noPositionCount = 0;
     const { position, query, turn } = resolved;
 
-    // Mid-drag or mid-animation: the board was not settled. Do not request a
-    // hint for a half-read position, and do not leave old arrows over it.
+    // Mid-drag or mid-animation: the board was not settled. Keep the last
+    // arrows (the position has not completed a move yet) and retry instead
+    // of flashing them away while a piece is lifted.
     if (position.transient) {
       seq++;
-      overlay.clear();
-      lastDrawn = null;
-      lastKey = "";
       retry();
       return status("transient");
     }
@@ -1521,11 +1516,9 @@
     // including the opponent-turn and no-position paths below.
     const id = ++seq;
 
-    if (!overlay.myTurn(turn)) {
-      overlay.clear();
-      lastDrawn = null;
-      return status("opponent-turn");
-    }
+    // Always request the position: the win odds are useful on the opponent's
+    // turn even when Opponent hints keeps their arrows hidden.
+    const myTurn = overlay.myTurn(turn);
 
     const engineOk = await syncEngine(engine);
     if (destroyed || id !== seq) return;
@@ -1569,6 +1562,11 @@
       overlay.draw(quick);
       overlay.refreshPanel?.();
       status(`drawn-quick:${quick.lines?.length ?? 1}`);
+      if (!myTurn) {
+        // Opponent's turn: the overlay drew the odds only. Skip the deep
+        // search until the position belongs to the coached side.
+        return status("odds-only");
+      }
     } catch (error) {
       if (destroyed || id !== seq) return;
       if (error.invalid) {

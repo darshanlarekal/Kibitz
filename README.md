@@ -412,7 +412,9 @@ network rules do not block the board reader.
 On lichess, the side to move in a live game comes from the running clock. On
 chess.com, it comes from the move list. Analysis pages and finished-game
 review have no running clock, so Auto takes the coached side from the board
-orientation. Turn on Opponent hints to see arrows for both sides.
+orientation. On lichess, win odds update for both sides; Opponent hints only
+controls whether the opponent's arrows and chips are drawn. Turn it on to see
+arrows for both sides.
 
 On lichess, Auto coaches the side at the bottom of the board and the K panel
 shows the detected color next to Auto. Flipping the board switches Auto, so
@@ -430,6 +432,8 @@ hints.
 
 - The overlay only reacts to board and move-list changes, not clocks or chat.
 - Moves and drags are allowed to settle before a position is read.
+- Arrows stay visible while a piece is lifted and update after the read
+  settles.
 - A transient or mid-animation read is never cached.
 - Navigation to a new game or analysis board resets the position state.
 - Each tab tags its hints with a client id and sequence number. A newer

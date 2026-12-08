@@ -589,14 +589,11 @@
       return true;
     }
 
-    // Only coach the side the player controls, unless this is analysis or
-    // opponent hints are on.
+    // Win odds follow the position even on the opponent's turn. Arrows and
+    // chips stay gated to the coached side unless Opponent hints is on.
     const turn = data.turn;
-    if (turn && !coachable(board, turn)) {
-      hideOdds();
-      return true;
-    }
     updateOdds(data);
+    if (turn && !coachable(board, turn)) return true;
 
     const black = isFlipped(board);
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(

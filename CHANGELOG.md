@@ -5,6 +5,13 @@ All notable changes to Kibitz are documented here. The project follows
 
 ## [Unreleased]
 
+### Changed
+
+- Win odds update on the opponent's turn even when Opponent hints is off.
+  The toggle still hides their arrows and chips.
+- Overlay arrows stay visible while a piece is lifted or a move animation
+  settles instead of disappearing until the next position.
+
 ### Fixed
 
 - Lichess Auto coaching follows the live board orientation. A stale per-game

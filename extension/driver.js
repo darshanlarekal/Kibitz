@@ -185,13 +185,11 @@
     noPositionCount = 0;
     const { position, query, turn } = resolved;
 
-    // Mid-drag or mid-animation: the board was not settled. Do not request a
-    // hint for a half-read position, and do not leave old arrows over it.
+    // Mid-drag or mid-animation: the board was not settled. Keep the last
+    // arrows (the position has not completed a move yet) and retry instead
+    // of flashing them away while a piece is lifted.
     if (position.transient) {
       seq++;
-      overlay.clear();
-      lastDrawn = null;
-      lastKey = "";
       retry();
       return status("transient");
     }
@@ -237,11 +235,9 @@
     // including the opponent-turn and no-position paths below.
     const id = ++seq;
 
-    if (!overlay.myTurn(turn)) {
-      overlay.clear();
-      lastDrawn = null;
-      return status("opponent-turn");
-    }
+    // Always request the position: the win odds are useful on the opponent's
+    // turn even when Opponent hints keeps their arrows hidden.
+    const myTurn = overlay.myTurn(turn);
 
     const engineOk = await syncEngine(engine);
     if (destroyed || id !== seq) return;
@@ -285,6 +281,11 @@
       overlay.draw(quick);
       overlay.refreshPanel?.();
       status(`drawn-quick:${quick.lines?.length ?? 1}`);
+      if (!myTurn) {
+        // Opponent's turn: the overlay drew the odds only. Skip the deep
+        // search until the position belongs to the coached side.
+        return status("odds-only");
+      }
     } catch (error) {
       if (destroyed || id !== seq) return;
       if (error.invalid) {
