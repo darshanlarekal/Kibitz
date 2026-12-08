@@ -157,32 +157,14 @@
     return board.closest(".cg-wrap")?.classList.contains("orientation-black") ?? false;
   }
 
-  const GAME_COLOR_KEY = "kibitz.gameColor.";
-
-  function gameIdFromPath() {
-    const match = location.pathname.match(/^\/(?:game\/)?([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?:\/|$)/);
-    if (!match) return null;
-    const id = match[1];
-    return ["analysis", "training", "practice"].includes(id) ? null : id;
-  }
-
+  // Auto follows the side at the bottom of the board. Recompute it on every
+  // call: a first paint before lichess applies the player's orientation used
+  // to be latched per game and could coach the wrong side for the whole game.
+  // Set Coach to White or Black to pin a side when flipping the board.
   function myColor(board) {
     if (config.myColor === "white" || config.myColor === "w") return "w";
     if (config.myColor === "black" || config.myColor === "b") return "b";
-    const color = isFlipped(board) ? "b" : "w";
-    // Remember the side you joined this game as. Flipping the board later
-    // must not silently swap who gets coached.
-    const id = gameIdFromPath();
-    if (id) {
-      try {
-        const stored = sessionStorage.getItem(GAME_COLOR_KEY + id);
-        if (stored === "w" || stored === "b") return stored;
-        sessionStorage.setItem(GAME_COLOR_KEY + id, color);
-      } catch {
-        // storage unavailable: fall back to the current orientation
-      }
-    }
-    return color;
+    return isFlipped(board) ? "b" : "w";
   }
 
   // Coach one side at a time. Analysis and review pages have no clock, so
@@ -1092,7 +1074,13 @@
       button.classList.toggle("on", Number(button.dataset.n) === config.multiPv);
     }
     panel.querySelector("#kibitz-opp").checked = Boolean(config.showOpponent);
-    panel.querySelector("#kibitz-color").value = config.myColor;
+    const colorSelect = panel.querySelector("#kibitz-color");
+    colorSelect.value = config.myColor;
+    const autoOption = colorSelect.querySelector('option[value="auto"]');
+    if (autoOption) {
+      const board = findBoard();
+      autoOption.textContent = `Auto (${board && isFlipped(board) ? "Black" : "White"})`;
+    }
     panel.querySelector("#kibitz-engine").value = config.engine || "lite";
     const maia = String(config.engine || "").startsWith("maia");
     const maia3Row = panel.querySelector("#kibitz-maia3-row");

@@ -3,6 +3,14 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Lichess Auto coaching follows the live board orientation. A stale per-game
+  color could coach the opponent while the player's own turn showed no
+  arrows. The K panel now shows the color Auto picked.
+
 ## [0.9.1] - 2026-12-07
 
 ### Added

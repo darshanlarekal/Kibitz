@@ -414,12 +414,11 @@ chess.com, it comes from the move list. Analysis pages and finished-game
 review have no running clock, so Auto takes the coached side from the board
 orientation. Turn on Opponent hints to see arrows for both sides.
 
-The coached color is remembered per game on lichess, and per `/game/` URL on
-chess.com. That way flipping the board does not silently change who gets
-hints. Bot games on chess.com follow the current board orientation, since the
-bot page reuses the same URL. The Coach setting can always force White or
-Black. If you keep the opponent at the bottom of the board, set Coach to your
-color so Auto does not follow the orientation.
+On lichess, Auto coaches the side at the bottom of the board and the K panel
+shows the detected color next to Auto. Flipping the board switches Auto, so
+set Coach to White or Black to pin your side. On chess.com, Auto remembers the
+coached color per `/game/` URL, and bot games follow the current board
+orientation. The Coach setting always wins.
 
 Kibitz targets standard chess. Chess960, Horde, Crazyhouse, and other variants
 are not supported; an unsupported position shows a short error chip instead of
