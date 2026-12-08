@@ -32,7 +32,18 @@ const state = {
   pending: null, // the move waiting for the engine's verdict
   log: [], // { san, color, quality, loss, bestSan }
   lastMove: null,
+  fenError: null,
 };
+
+const initialFen = new URLSearchParams(window.location.search).get("fen")?.trim();
+if (initialFen) {
+  try {
+    chess.load(initialFen);
+  } catch {
+    chess.reset();
+    state.fenError = "Invalid ?fen= parameter in URL; loaded starting position.";
+  }
+}
 
 const board = new Chessboard($("board"), {
   position: chess.fen(),
@@ -181,6 +192,7 @@ function newGame() {
   state.log = [];
   state.pending = null;
   state.lastMove = null;
+  state.fenError = null;
   board.setPosition(chess.fen(), true);
   board.setOrientation(COLOR.white);
   render();
@@ -323,7 +335,9 @@ function renderFeedback() {
 
   const last = state.log[state.log.length - 1];
   if (!last) {
-    box.innerHTML = `<p>Make a move and the coach will compare it with the engine's pick.</p>`;
+    box.innerHTML = state.fenError
+      ? `<p class="hint-note">${state.fenError}</p>`
+      : `<p>Make a move and the coach will compare it with the engine's pick.</p>`;
     return;
   }
   if (!last.quality) {
