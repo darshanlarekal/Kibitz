@@ -32,6 +32,7 @@ Run the local checks before opening a pull request:
 ```
 npm test
 npm run build:packages
+npm run lint:firefox
 ```
 
 ## Structure
