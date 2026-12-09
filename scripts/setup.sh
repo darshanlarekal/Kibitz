@@ -239,41 +239,26 @@ require_disk() {
   ok "Disk space: ${free} MB free."
 }
 
-health_ok() {
-  if have curl; then
-    curl -fsS --max-time 2 "$SERVER_URL/api/health" >/dev/null 2>&1
-  else
-    node -e "fetch('$SERVER_URL/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" >/dev/null 2>&1
-  fi
-}
-
-health_json() {
-  if have curl; then
-    curl -fsS --max-time 2 "$SERVER_URL/api/health" 2>/dev/null || true
-  else
-    node -e "fetch('$SERVER_URL/api/health').then(r => r.text()).then(t => process.stdout.write(t)).catch(() => {})" 2>/dev/null || true
-  fi
-}
-
 health_desc() {
-  local data
-  data="$(health_json)"
-  [ -n "$data" ] || return 1
-  if have node; then
-    printf '%s' "$data" | node --input-type=commonjs -e '
-      let s = "";
-      process.stdin.on("data", d => s += d).on("end", () => {
-        try {
-          const j = JSON.parse(s);
-          process.stdout.write((j.label || j.engine || "engine") + (j.ready ? " ready" : " loading"));
-        } catch {
-          process.stdout.write("running");
+  have node || return 1
+  node --input-type=commonjs -e '
+    fetch(process.argv[1], { signal: AbortSignal.timeout(2000) })
+      .then(r => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then(j => {
+        if (j.service !== "kibitz" || j.ok !== true || typeof j.ready !== "boolean") {
+          throw new Error();
         }
-      });
-    ' 2>/dev/null
-  else
-    printf 'running'
-  fi
+        process.stdout.write((j.label || j.engine) + (j.ready ? " ready" : " loading"));
+      })
+      .catch(() => { process.exitCode = 1; });
+  ' "$SERVER_URL/api/health" 2>/dev/null
+}
+
+health_ok() {
+  health_desc >/dev/null
 }
 
 port_busy() {
@@ -367,6 +352,12 @@ check_core() {
   [ "$problems" -eq 0 ]
 }
 
+build_extension() {
+  run_step "Building the extension" npm run build:ext || return 1
+  run_step "Checking generated scripts" bash -c 'node --check extension/content.js && node --check extension/chesscom-content.js' || return 1
+  run_step "Building browser packages" npm run build:packages
+}
+
 setup_standard() {
   section "Core extension"
   if ! check_core; then
@@ -381,15 +372,13 @@ setup_standard() {
 
   require_disk 300 || return 1
 
-  if [ -d "node_modules/chess.js" ] && [ -d "node_modules/stockfish" ] && [ "$FORCE" -eq 0 ]; then
+  if [ -d node_modules/chess.js ] && [ -d node_modules/stockfish ] && [ -d node_modules/cm-chessboard ] && [ "$FORCE" -eq 0 ]; then
     ok "Node dependencies already installed."
   else
     run_step "Installing Node dependencies" npm install --no-audit --no-fund || return 1
   fi
 
-  run_step "Building the extension" npm run build:ext || return 1
-  run_step "Checking generated scripts" bash -c 'node --check extension/content.js && node --check extension/chesscom-content.js' || return 1
-  run_step "Building browser packages" npm run build:packages || return 1
+  build_extension || return 1
 
   local missing=0
   for file in extension/content.js extension/chesscom-content.js extension/background.js extension/manifest.json dist/chromium/manifest.json dist/firefox/manifest.json; do
@@ -560,7 +549,7 @@ summary() {
 }
 
 doctor() {
-  local problems=0 warnings=0 version count data desc free
+  local problems=0 warnings=0 version count desc free
   section "System"
   info "$(uname -s) $(uname -m)"
   if [ -r /etc/os-release ]; then
@@ -590,7 +579,7 @@ doctor() {
 
   section "Extension"
   if [ -f package.json ]; then ok "package.json"; else fail "package.json missing"; problems=$((problems + 1)); fi
-  if [ -d node_modules/chess.js ] && [ -d node_modules/stockfish ]; then
+  if [ -d node_modules/chess.js ] && [ -d node_modules/stockfish ] && [ -d node_modules/cm-chessboard ]; then
     ok "Node dependencies"
   else
     warn "Node dependencies missing"
@@ -617,9 +606,7 @@ doctor() {
   fi
 
   section "Server"
-  data="$(health_json)"
-  if [ -n "$data" ]; then
-    desc="$(health_desc 2>/dev/null || printf 'running')"
+  if desc="$(health_desc)"; then
     ok "Running: $desc"
     info "$SERVER_URL"
   elif port_busy; then
@@ -707,13 +694,14 @@ doctor() {
 
 start_server() {
   section "Coach server"
-  if health_ok; then
-    ok "Already running: $(health_desc 2>/dev/null || printf 'ready')"
+  local desc
+  if desc="$(health_desc)"; then
+    ok "Already running: $desc"
     info "$SERVER_URL"
     return 0
   fi
   if port_busy; then
-    fail "Port 4173 is already in use by another program."
+    fail "Port 4173 is in use, but it is not answering as Kibitz."
     if have ss; then
       ss -ltnp 2>/dev/null | grep ':4173[[:space:]]' | sed 's/^/      /'
     fi
@@ -734,12 +722,12 @@ start_server() {
 
   local i
   for i in $(seq 1 24); do
-    health_ok && break
+    desc="$(health_desc)" && break
     sleep 0.5
   done
 
-  if health_ok; then
-    ok "Server running: $(health_desc 2>/dev/null || printf 'ready')"
+  if [ -n "$desc" ]; then
+    ok "Server running: $desc"
     info "$SERVER_URL"
     info "PID $pid  Log $SERVER_LOG"
     info "Stop with: kill $(cat "$SERVER_PID_FILE" 2>/dev/null || printf '%s' "$pid")"
@@ -767,7 +755,7 @@ repair_menu() {
     read -r choice || return 0
     case "$choice" in
       1)
-        run_step "Rebuilding the extension" npm run build:ext || true
+        if build_extension; then install_help; fi
         ;;
       2)
         if confirm_reset; then

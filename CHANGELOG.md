@@ -7,11 +7,9 @@ All notable changes to Kibitz are documented here. The project follows
 
 ### Fixed
 
-- Lichess castling rights are tracked while the overlay is open. A king or
-  rook that moved and returned no longer produces an illegal castling
-  suggestion, and the state survives reloads in the same tab. A tab opened
-  after the piece already returned can still be wrong until the next observed
-  move.
+- Both site adapters use the shown FEN or verified move history for castling.
+  A board without reliable history no longer guesses castling rights from
+  where the rooks stand. Rewinding a game uses the rights for that ply.
 - Win odds use the configured depth on the opponent's turn even when Opponent
   hints is off, so toggling the arrows no longer changes the prediction.
 - Show the quick win-odds estimate immediately on the opponent's turn, then
@@ -27,6 +25,17 @@ All notable changes to Kibitz are documented here. The project follows
 - Chess.com uses the board FEN when the move list is incomplete, fixing
   `position unsupported` on the current UI; the last-move highlight decides
   the side to move.
+- Both sites keep their hints and win odds while a piece is lifted. A
+  cancelled hint is requested again when the board settles.
+- Maia 3 keeps showing win odds when its sample is outside the ranked moves.
+- Known variants show `position unsupported` without querying an engine.
+- The hint API keeps the repetition history when it replays SAN moves.
+- The standalone board completes the final move verdict and loads assets on
+  Windows.
+- The installer rebuilds both browser packages and checks that port 4173
+  belongs to Kibitz. Signed XPIs are preserved if signing fails. Release
+  verification checks both checksums and archives, and both packages include
+  the MIT license notice.
 
 ## [0.9.2] - 2026-12-08
 

@@ -4,7 +4,7 @@
   "description": "A local chess coach for lichess and chess.com with Stockfish, Maia 1 and Maia 3.",
   "main": "server.js",
   "scripts": {
-    "test": "node scripts/build-extension.mjs --check && node --check server.js && node --check extension/background.js && node --check extension/popup.js && node --check scripts/build-chromium.mjs && node --check scripts/build-firefox.mjs && node --check scripts/package-utils.mjs && node --check scripts/checksums.mjs",
+    "test": "node scripts/build-extension.mjs --check && node --check server.js && node --check extension/background.js && node --check extension/popup.js && node --check scripts/build-chromium.mjs && node --check scripts/build-firefox.mjs && node --check scripts/package-utils.mjs && node --check scripts/checksums.mjs && node --test test/*.test.js",
     "start": "node server.js",
     "setup:maia": "bash scripts/setup-maia.sh",
     "build:ext": "node scripts/build-extension.mjs",
@@ -12,6 +12,7 @@
     "build:firefox": "node scripts/build-extension.mjs --check && node scripts/build-firefox.mjs",
     "build:packages": "npm run build:chromium && npm run build:firefox",
     "checksums": "node scripts/checksums.mjs",
+    "verify:release": "node scripts/checksums.mjs --verify",
     "sign:firefox": "bash scripts/sign-firefox.sh",
     "lint:firefox": "npx --yes web-ext@10.9.0 lint --source-dir dist/firefox",
     "setup:maia3": "bash scripts/setup-maia3.sh",

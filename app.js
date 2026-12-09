@@ -68,6 +68,7 @@ const board = new Chessboard($("board"), {
 board.enableMoveInput((event) => {
   switch (event.type) {
     case INPUT_EVENT_TYPE.moveInputStarted: {
+      if (chess.isGameOver()) return false;
       const moves = chess.moves({ square: event.squareFrom, verbose: true });
       if (moves.length) board.addLegalMovesMarkers(moves);
       return true;
@@ -89,7 +90,7 @@ board.enableMoveInput((event) => {
     }
     case INPUT_EVENT_TYPE.moveInputFinished: {
       board.removeLegalMovesMarkers();
-      if (event.squareFrom && event.squareTo && !board.isPromotionDialogShown()) {
+      if (event.legalMove && event.squareFrom && event.squareTo && !board.isPromotionDialogShown()) {
         playMove(event.squareFrom, event.squareTo);
       }
       return true;
@@ -105,6 +106,7 @@ board.enableMoveInput((event) => {
 /* Game flow */
 
 function playMove(from, to, promotion) {
+  if (chess.isGameOver()) return;
   const beforeFen = chess.fen();
   const move = chess.move({ from, to, promotion });
   if (!move) return;
@@ -124,46 +126,56 @@ function playMove(from, to, promotion) {
   analyzePosition();
 }
 
+async function evaluate(fen, depth, token) {
+  const cached = analysis.get(fen);
+  if (cached?.depth === depth) return cached;
+  const result = await engine.analyze(fen, depth);
+  if (token !== state.token) return null;
+  if (!result) throw new Error("Engine returned no move");
+  const entry = { ...evalEntry(result.info, fen), bestUci: result.bestMove, depth };
+  analysis.set(fen, entry);
+  return entry;
+}
+
 async function analyzePosition() {
+  const token = ++state.token;
   const fen = chess.fen();
-  if (chess.isGameOver()) {
+  const depth = state.depth;
+  const terminal = chess.isGameOver();
+  const pending = state.pending;
+  if (terminal && !pending) {
+    setStatus("finished");
     render();
     return;
   }
-  const token = ++state.token;
   setStatus(state.everAnalyzed ? "thinking" : "loading");
-  let result;
   try {
-    result = await engine.analyze(fen, state.depth);
+    const after = terminal
+      ? { whiteResult: chess.isCheckmate() ? (chess.turn() === "w" ? -1 : 1) : 0 }
+      : await evaluate(fen, depth, token);
+    if (token !== state.token) return;
+    if (pending) {
+      const before = await evaluate(pending.beforeFen, depth, token);
+      if (token !== state.token) return;
+      classifyMove(pending, before, after);
+    }
+    state.everAnalyzed = true;
+    setStatus(terminal ? "finished" : "ready");
   } catch {
+    if (token !== state.token) return;
+    state.pending = null;
     setStatus("error");
-    return;
   }
-  if (!result || token !== state.token) return;
-
-  const entry = evalEntry(result.info, fen);
-  entry.bestUci = result.bestMove;
-  analysis.set(fen, entry);
-  state.everAnalyzed = true;
-  setStatus("ready");
-  classifyPending();
   render();
 }
 
-function classifyPending() {
-  const pending = state.pending;
-  if (!pending) return;
-  const before = analysis.get(pending.beforeFen);
-  const after = analysis.get(pending.afterFen);
-  if (!before || !after) return;
-
+function classifyMove(pending, before, after) {
   const sign = pending.color === "w" ? 1 : -1;
-  const bestScore = scoreOf(before) * sign;
-  const playedScore = scoreOf(after) * sign;
-  const loss = Math.max(0, bestScore - playedScore);
+  const loss = Math.max(0, (scoreOf(before) - scoreOf(after)) * sign);
   const record = state.log[pending.index];
   record.loss = loss;
-  record.quality = qualityOf(loss, pending.uci === before.bestUci);
+  record.enginePick = pending.uci === before.bestUci;
+  record.quality = qualityOf(loss, record.enginePick);
   record.bestSan = before.bestUci ? sanForUci(pending.beforeFen, before.bestUci) : null;
   state.pending = null;
 }
@@ -221,7 +233,7 @@ function evalEntry(info, fen) {
 }
 
 function scoreOf(entry) {
-  if (!entry) return null;
+  if (entry.whiteResult !== undefined) return entry.whiteResult * 16;
   if (entry.whiteMate !== undefined) {
     return Math.sign(entry.whiteMate) * (10 - Math.min(Math.abs(entry.whiteMate), 9));
   }
@@ -262,6 +274,7 @@ function setStatus(status) {
     loading: "Waking the engine…",
     thinking: "Reading the position…",
     ready: `Stockfish 19 · depth ${state.depth}`,
+    finished: "Game over",
     error: "Engine failed to load",
   };
   $("status-text").textContent = texts[status];
@@ -350,7 +363,7 @@ function renderFeedback() {
 
   if (last.quality === "best") {
     box.innerHTML = `
-      <p>You played <strong>${last.san}</strong>, the engine's pick.</p>
+      <p>You played <strong>${last.san}</strong>${last.enginePick ? ", the engine's pick" : ""}.</p>
       <div class="feedback-meta"><span class="quality ${quality.tone}">${quality.label}</span></div>`;
     return;
   }
@@ -438,7 +451,11 @@ $("depth").addEventListener("change", (event) => {
   analyzePosition();
 });
 
-engine.onError = () => setStatus("error");
+engine.onError = () => {
+  state.pending = null;
+  setStatus("error");
+  render();
+};
 
 /* Start */
 

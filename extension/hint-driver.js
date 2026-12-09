@@ -1,0 +1,315 @@
+// Site adapters supply board detection and turn evidence; this owns request and display state.
+(() => {
+  globalThis.__kibitzStartDriver = ({ boardSelector, boardMutation, boardSignature, turnFromClock }) => {
+    globalThis.__kibitzDriver?.destroy?.();
+    const CLIENT = crypto.randomUUID();
+    let timer;
+    let requestSeq = 0;
+    let generation = 0;
+    let pending = false;
+    let lastKey = "";
+    let lastAppearance = "";
+    let lastDrawn = null;
+    let lastPositionKey = "";
+    let lastBoardSignature = "";
+    let lastEngine = "";
+    let engineMissing = "";
+    let invalidKey = "";
+    let invalidCount = 0;
+    let noPositionCount = 0;
+    let destroyed = false;
+
+    function status(value) {
+      document.querySelector("svg.kibitz-overlay")?.setAttribute("data-kibitz-status", value);
+    }
+
+    async function requestHint(query, depth, multipv, engine, elo, temperature, topP) {
+      const params = new URLSearchParams({ depth, multipv, elo, temperature, topP });
+      if (query.fen) params.set("fen", query.fen);
+      if (query.boardFen) params.set("boardFen", query.boardFen);
+      if (query.moves?.length) params.set("moves", query.moves.join(","));
+      const response = await globalThis.__kibitzFetch(`/api/hint?${params}`, {
+        client: CLIENT,
+        seq: ++requestSeq,
+        timeout: engine.startsWith("maia3") ? 60000 : 30000,
+      });
+      if (response.ok) return JSON.parse(response.body);
+
+      let payload;
+      try {
+        payload = JSON.parse(response.body);
+      } catch {
+        // Network failures have no response body.
+      }
+      const error = new Error(payload?.error || response.error || `hint ${response.status || "failed"}`);
+      error.status = response.status || 0;
+      error.invalid = response.status === 400 && payload?.error === "invalid position";
+      if (response.error === "timeout") error.name = "TimeoutError";
+      throw error;
+    }
+
+    async function syncEngine(engine, id) {
+      if (engine === lastEngine) return engineMissing !== engine;
+      try {
+        const response = await globalThis.__kibitzFetch(`/api/engine?name=${encodeURIComponent(engine)}`, {
+          client: CLIENT,
+          timeout: 5000,
+        });
+        if (response.ok && id === generation) {
+          const { available } = JSON.parse(response.body);
+          lastEngine = engine;
+          engineMissing = available ? "" : engine;
+          return available;
+        }
+      } catch {
+        // A hint from the wrong engine triggers a fresh switch attempt.
+      }
+      return true;
+    }
+
+    function resolveQuery(overlay) {
+      const position = overlay?.position();
+      if (!position || position.transient || position.unsupported) return position;
+      const query = { fen: position.fen, boardFen: position.boardFen, moves: position.moves };
+      const clockTurn = !query.fen && turnFromClock?.();
+      if (clockTurn && query.boardFen) {
+        const parts = query.boardFen.split(" ");
+        if (parts[1] !== clockTurn) {
+          parts[1] = clockTurn;
+          parts[3] = "-";
+          query.boardFen = parts.join(" ");
+        }
+      }
+      const fen = query.fen || query.boardFen;
+      const turn = clockTurn || (fen ? fen.split(" ")[1] : query.moves.length % 2 ? "b" : "w");
+      return { query, turn, clockTurn };
+    }
+
+    function currentFen() {
+      const query = resolveQuery(globalThis.__kibitzOverlay)?.query;
+      if (!query) return null;
+      if (lastPositionKey === JSON.stringify(query) && lastDrawn?.fen) return lastDrawn.fen;
+      return query.fen || query.boardFen || null;
+    }
+
+    function cancelPending() {
+      if (!pending) return;
+      generation++;
+      pending = false;
+      lastKey = "";
+      globalThis.__kibitzAbort?.(CLIENT);
+    }
+
+    function forgetDisplay() {
+      lastDrawn = null;
+      lastPositionKey = "";
+      lastAppearance = "";
+    }
+
+    function pause(overlay) {
+      clearTimeout(timer);
+      cancelPending();
+      lastKey = "";
+      forgetDisplay();
+      overlay?.clear?.();
+      status("paused");
+    }
+
+    function schedule(delay = 150) {
+      if (destroyed || globalThis.__kibitzOverlay?.config?.paused) return;
+      clearTimeout(timer);
+      timer = setTimeout(tick, delay);
+    }
+
+    async function tick() {
+      if (destroyed || document.hidden) return;
+      const overlay = globalThis.__kibitzOverlay;
+      if (!overlay) return;
+      const config = overlay.config;
+      if (config.paused) return pause(overlay);
+      const resolved = resolveQuery(overlay);
+      if (resolved?.transient) {
+        // Keep the verified display during a lift, but release the key of any cancelled search.
+        cancelPending();
+        schedule(300);
+        return status("transient");
+      }
+      if (!resolved?.query) {
+        cancelPending();
+        forgetDisplay();
+        if (resolved?.unsupported || ++noPositionCount > 10) {
+          if (lastKey !== "unsupported" || overlay.isEmpty?.()) {
+            overlay.draw({ error: true, message: "position unsupported" });
+          }
+          lastKey = "unsupported";
+          return status("invalid-position");
+        }
+        overlay.clear();
+        lastKey = "";
+        if (document.querySelector(boardSelector)) schedule(300);
+        return status("no-position");
+      }
+      noPositionCount = 0;
+      const { query, turn, clockTurn } = resolved;
+      const engine = typeof config.engine === "string" && config.engine ? config.engine : "lite";
+      const elo = Number(config.maia3Elo) || 1500;
+      const temperature = Number(config.maia3Temp) || 0;
+      const topP = Number(config.maia3TopP) || 1;
+      const lowTime = overlay.lowTime?.(turn) || null;
+      const baseDepth = Number(config.depth) || 12;
+      const baseMultiPv = Number(config.multiPv) || 3;
+      const depth = lowTime ? Math.min(baseDepth, lowTime.depth) : baseDepth;
+      const multipv = lowTime ? Math.min(baseMultiPv, lowTime.multiPv) : baseMultiPv;
+      overlay.setLowTime?.(lowTime);
+      document.querySelector("svg.kibitz-overlay")
+        ?.setAttribute("data-kibitz-turn", `${turn}:${clockTurn ? "clock" : "board"}`);
+
+      const positionKey = JSON.stringify(query);
+      const appearance = JSON.stringify([overlay.orientation?.(), overlay.coachedColor?.(), Boolean(config.showOpponent)]);
+      const key = JSON.stringify([positionKey, depth, multipv, engine, elo, temperature, topP]);
+      if (lastDrawn && positionKey === lastPositionKey) {
+        if (appearance !== lastAppearance || overlay.isEmpty?.()) overlay.draw(lastDrawn);
+      } else if (key !== lastKey && (lastDrawn || lastKey)) {
+        forgetDisplay();
+        overlay.clear();
+      }
+      lastAppearance = appearance;
+      if (key === lastKey) return;
+      lastKey = key;
+      const id = ++generation;
+      pending = true;
+      const stale = () => destroyed || id !== generation;
+
+      try {
+        const engineOk = await syncEngine(engine, id);
+        if (stale()) return;
+        if (!engineOk) {
+          forgetDisplay();
+          overlay.draw({ error: true, message: "engine not installed" });
+          return status("engine-unavailable");
+        }
+
+        const quickDepth = lowTime ? depth : Math.max(6, Math.min(8, depth - 2));
+        const depths = !engine.startsWith("maia") && quickDepth < depth ? [quickDepth, depth] : [quickDepth];
+        status("requesting");
+        for (const pass of depths) {
+          const quick = pass === quickDepth;
+          try {
+            const hint = await requestHint(query, pass, multipv, engine, elo, temperature, topP);
+            if (stale()) return;
+            if (hint.cancelled) {
+              lastKey = "";
+              schedule(300);
+              return status("cancelled");
+            }
+            if (hint.engine && hint.engine !== engine) {
+              lastEngine = "";
+              lastKey = "";
+              schedule(300);
+              return status("engine-mismatch");
+            }
+            lastDrawn = hint;
+            lastPositionKey = positionKey;
+            overlay.draw(hint);
+            overlay.refreshPanel?.();
+            if (hint.terminal) return status(`game-over:${hint.terminal}`);
+            status(`${quick ? "drawn-quick" : "drawn"}:${hint.lines?.length ?? 1}`);
+          } catch (error) {
+            if (stale()) return;
+            if (!quick) return status(`deep-failed:${error.name}`);
+            if (error.invalid) {
+              if (key !== invalidKey) {
+                invalidKey = key;
+                invalidCount = 0;
+              }
+              if (++invalidCount > 3) {
+                forgetDisplay();
+                overlay.draw({ error: true, message: "position unsupported" });
+              } else {
+                lastKey = "";
+                schedule(600);
+              }
+              return status("invalid-position");
+            }
+            const timedOut = error.name === "TimeoutError" || error.name === "AbortError";
+            forgetDisplay();
+            overlay.draw({
+              error: true,
+              message: error.status ? "coach error" : timedOut ? "engine timed out" : "localhost blocked",
+            });
+            status(`fetch-failed:${error.name}`);
+            lastKey = "";
+            schedule(2000);
+            return;
+          }
+        }
+      } finally {
+        if (!stale()) pending = false;
+      }
+    }
+
+    const observer = new MutationObserver((records) => {
+      if (!destroyed && records.some(boardMutation)) schedule();
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["style", "class", "data-variant"],
+    });
+    const pollTimer = setInterval(() => {
+      const overlay = globalThis.__kibitzOverlay;
+      if (destroyed || document.hidden || !overlay || overlay.config.paused) return;
+      const signature = boardSignature();
+      const changed = signature && signature !== lastBoardSignature;
+      if (changed) {
+        lastBoardSignature = signature;
+        overlay.invalidate?.();
+      }
+      if (changed || !pending) schedule();
+    }, 800);
+    const onVisibility = () => {
+      if (!document.hidden) schedule();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", cancelPending);
+
+    const onMessage = (msg, _sender, sendResponse) => {
+      if (msg?.type === "kibitz:getFen") {
+        sendResponse({ fen: currentFen(), color: globalThis.__kibitzOverlay?.coachedColor?.() || null });
+      }
+    };
+    globalThis.chrome?.runtime?.onMessage?.addListener(onMessage);
+
+    globalThis.__kibitzDriver = {
+      tick,
+      currentFen,
+      refresh({ resample = false } = {}) {
+        const overlay = globalThis.__kibitzOverlay;
+        if (overlay?.config?.paused) return pause(overlay);
+        if (resample) {
+          cancelPending();
+          lastKey = "";
+        }
+        schedule();
+      },
+      destroy() {
+        destroyed = true;
+        cancelPending();
+        clearTimeout(timer);
+        observer.disconnect();
+        clearInterval(pollTimer);
+        document.removeEventListener("visibilitychange", onVisibility);
+        window.removeEventListener("pagehide", cancelPending);
+        try {
+          globalThis.chrome?.runtime?.onMessage?.removeListener(onMessage);
+        } catch {
+          // The extension may already have reloaded.
+        }
+        delete globalThis.__kibitzDriver;
+      },
+    };
+    schedule();
+  };
+})();

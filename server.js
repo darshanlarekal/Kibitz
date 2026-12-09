@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
-import { Chess } from "chess.js";
+import { formatHint, hintPosition } from "./hint.js";
 
 const require = createRequire(import.meta.url);
 const initStockfish = require("stockfish");
@@ -530,62 +530,6 @@ startEngine();
 const hintCache = new Map();
 const HINT_CACHE_LIMIT = 300;
 
-// Stockfish's WASM build aborts on impossible positions (for example nine
-// pawns), which used to take the whole coach down. Reject those first.
-function plausibleFen(fen) {
-  const [placement] = fen.split(" ");
-  const rows = placement.split("/");
-  if (rows.length !== 8) return false;
-  const pawns = { w: 0, b: 0 };
-  const pieces = { w: 0, b: 0 };
-  const kings = { w: 0, b: 0 };
-  for (let row = 0; row < 8; row++) {
-    let squares = 0;
-    for (const char of rows[row]) {
-      if (/\d/.test(char)) {
-        squares += Number(char);
-        continue;
-      }
-      squares++;
-      if (!/[prnbqkPRNBQK]/.test(char)) return false;
-      pieces[char === char.toUpperCase() ? "w" : "b"]++;
-      if (char === "K") kings.w++;
-      else if (char === "k") kings.b++;
-      else if (char === "P" || char === "p") {
-        const rank = 7 - row;
-        if (rank === 0 || rank === 7) return false;
-        pawns[char === "P" ? "w" : "b"]++;
-      }
-    }
-    if (squares !== 8) return false;
-  }
-  return (
-    kings.w === 1 &&
-    kings.b === 1 &&
-    pawns.w <= 8 &&
-    pawns.b <= 8 &&
-    pieces.w <= 16 &&
-    pieces.b <= 16
-  );
-}
-
-// A legal position never has the side that just moved in check, and kings
-// cannot touch. Stockfish's WASM build aborts on both, so probe with the
-// turn flipped: the side to move there is the side that just moved.
-function playableFen(fen) {
-  if (!plausibleFen(fen)) return false;
-  const parts = fen.split(" ");
-  if (parts.length < 4) return false;
-  const flipped = [parts[0], parts[1] === "w" ? "b" : "w", "-", "-", "0", "1"];
-  try {
-    const probe = new Chess(flipped.join(" "));
-    if (probe.inCheck()) return false;
-  } catch {
-    return false;
-  }
-  return true;
-}
-
 /* Hint API */
 
 function intParam(params, name, fallback, min, max) {
@@ -610,29 +554,13 @@ async function buildHint(url, headers = {}, state = {}) {
   if (process.env.KIBITZ_DEBUG) {
     console.log(`hint depth=${depth} multipv=${multipv} client=${headers["x-kibitz-client"] || "-"} seq=${headers["x-kibitz-seq"] || 0}`);
   }
-  let fen;
-
-  const movesParam = url.searchParams.get("moves");
-  const fenParam = url.searchParams.get("fen");
+  let position;
   try {
-    if (movesParam !== null) {
-      const game = new Chess();
-      for (const san of movesParam.split(",").filter(Boolean)) {
-        try {
-          game.move(san);
-        } catch {
-          return { error: "invalid position" };
-        }
-      }
-      fen = game.fen();
-    } else if (fenParam) {
-      fen = new Chess(fenParam).fen();
-    } else {
-      fen = new Chess().fen();
-    }
+    position = hintPosition(url.searchParams);
   } catch {
     return { error: "invalid position" };
   }
+  const { fen, turn, terminal } = position;
 
   const elo = intParam(url.searchParams, "elo", 1500, 0, 5000);
   const temperature = numberParam(url.searchParams, "temperature", 0, 0, 2);
@@ -643,21 +571,8 @@ async function buildHint(url, headers = {}, state = {}) {
       `hint fen=${fen} engine=${engineKind} elo=${elo} temp=${temperature} topP=${topP}`
     );
   }
-  if (!playableFen(fen)) return { error: "invalid position" };
-
-  const board = new Chess(fen);
-  const turn = board.turn();
-  if (board.isGameOver()) {
-    return {
-      fen,
-      turn,
-      depth,
-      engine: engineKind,
-      terminal: board.isCheckmate() ? "checkmate" : board.isStalemate() ? "stalemate" : "draw",
-      best: null,
-      lines: [],
-      eval: null,
-    };
+  if (terminal) {
+    return { fen, turn, depth, engine: engineKind, terminal, best: null, lines: [], eval: null };
   }
 
   const stochastic = isMaia3(engineKind) && temperature > 0;
@@ -675,29 +590,6 @@ async function buildHint(url, headers = {}, state = {}) {
   if (result?.busy) return { error: "server busy", busy: true };
   if (!result) return { cancelled: true };
 
-  const lines = (result?.lines ?? [])
-    .map((slot) => describeLine(fen, slot, turn))
-    .filter(Boolean);
-  if (isMaia3(engineKind) && result.uci) {
-    // Maia 3 samples a move separately from the MultiPV policy list. Put the
-    // sampled move first so the primary arrow matches the chip and eval. If it
-    // fell outside the top lines, add it without a WDL score.
-    const sampledIndex = lines.findIndex((line) => line.uci === result.uci);
-    if (sampledIndex > 0) {
-      const [sampled] = lines.splice(sampledIndex, 1);
-      lines.unshift(sampled);
-    } else if (sampledIndex === -1) {
-      const sampled = describeLine(fen, { rank: 1, pv: [result.uci] }, turn);
-      if (sampled) lines.unshift(sampled);
-    }
-    lines.forEach((line, index) => {
-      line.rank = index + 1;
-    });
-    if (lines.length > multipv) lines.length = multipv;
-  } else if (lines.length && result.uci) {
-    lines[0].uci = result.uci;
-  }
-
   const payload = {
     fen,
     turn,
@@ -705,9 +597,7 @@ async function buildHint(url, headers = {}, state = {}) {
     engine: engineKind,
     ...(isMaia3(engineKind) ? { elo, temperature, topP } : {}),
     ...(stochastic ? { stochastic: true } : {}),
-    best: lines[0] ?? null,
-    lines,
-    eval: lines[0] ? { cp: lines[0].cp, mate: lines[0].mate, whitePovCp: lines[0].whitePovCp, whitePovMate: lines[0].whitePovMate, text: lines[0].text } : null,
+    ...formatHint(fen, turn, result, multipv, isMaia3(engineKind)),
   };
 
   if (!stochastic) {
@@ -717,39 +607,6 @@ async function buildHint(url, headers = {}, state = {}) {
     }
   }
   return payload;
-}
-
-function evalText(whitePovCp, whitePovMate) {
-  if (whitePovMate !== null) return `${whitePovMate > 0 ? "" : "-"}M${Math.abs(whitePovMate)}`;
-  if (whitePovCp === null) return "·";
-  return `${whitePovCp >= 0 ? "+" : "−"}${(Math.abs(whitePovCp) / 100).toFixed(1)}`;
-}
-
-function describeLine(fen, slot, turn) {
-  const uci = slot.pv?.[0];
-  if (!uci) return null;
-  const probe = new Chess(fen);
-  let san = null;
-  try {
-    san = probe.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })?.san ?? null;
-  } catch {
-    // leave san null for positions the move parser rejects
-  }
-  const cp = slot.cp ?? null;
-  const mate = slot.mate ?? null;
-  const sign = turn === "w" ? 1 : -1;
-  const whitePovCp = cp === null ? null : cp * sign;
-  const whitePovMate = mate === null ? null : mate * sign;
-  return {
-    rank: slot.rank,
-    uci,
-    san,
-    cp,
-    mate,
-    whitePovCp,
-    whitePovMate,
-    text: evalText(whitePovCp, whitePovMate),
-  };
 }
 
 /* Static files */
@@ -842,6 +699,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     res.end(
       JSON.stringify({
+        service: "kibitz",
         ok: true,
         engine: engineKind,
         label: engineLabel(engineKind),
@@ -948,10 +806,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (file === "/") file = "/index.html";
   if (file.endsWith("/")) file += "index.html";
-  const normalized = path.normalize(file);
+  const normalized = path.posix.normalize(file);
   const full = path.join(root, normalized);
 
-  if (!full.startsWith(root + path.sep) || !staticAllowed(normalized)) {
+  if (file.includes("\\") || !full.startsWith(root + path.sep) || !staticAllowed(normalized)) {
     res.writeHead(404, { "content-type": "text/plain" }).end("not found");
     return;
   }

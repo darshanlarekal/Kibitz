@@ -121,7 +121,17 @@
   let lastBoardMutation = 0;
   let lastRoute = location.pathname;
   let upkeepTimer = null;
-  const boardFenCache = { revision: -1, fen: null, transient: false };
+  const boardFenCache = { revision: -1, board: null, position: null };
+
+  const VARIANTS = new Set(["antichess", "atomic", "chess960", "crazyhouse", "horde", "kingofthehill", "racingkings", "threecheck"]);
+
+  function unsupportedVariant(board) {
+    const route = /^\/(?:analysis|variant)\/([a-z0-9]+)(?:\/|$)/i.exec(location.pathname)?.[1];
+    const declared = board?.closest("[data-variant]")?.dataset.variant;
+    if (VARIANTS.has(route?.toLowerCase()) || VARIANTS.has(declared?.toLowerCase())) return true;
+    return [...document.querySelectorAll('.game__meta .setup a[href^="/variant/"]')]
+      .some((link) => VARIANTS.has(link.pathname.split("/")[2]?.toLowerCase()));
+  }
 
   function findBoard() {
     if (boardEl?.isConnected) return boardEl;
@@ -145,7 +155,7 @@
     const target = record.target;
     const element = target.nodeType === 1 ? target : target.parentElement;
     if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel")) return false;
-    if (element?.closest?.("cg-board, .cg-wrap")) return true;
+    if (element?.closest?.("cg-board, .cg-wrap, .tview2")) return true;
     if (element === document.body || element?.id === "main-wrap") return true;
     for (const node of record.addedNodes || []) {
       if (node.nodeType === 1 && (node.matches?.("cg-board, .cg-wrap") || node.querySelector?.("cg-board"))) return true;
@@ -374,20 +384,22 @@
     while (svg.firstChild) svg.removeChild(svg.firstChild);
   }
 
-  function readFenInput() {
+  function readFenInput(placement) {
     for (const input of document.querySelectorAll("input")) {
       const value = (input.value || "").trim();
       if (input.offsetParent === null) continue;
-      if (/^[rnbqkpRNBQKP1-8/]+ [wb] [KQkqA-Ha-h-]+ /i.test(value)) return value;
+      if (!/^[rnbqkpRNBQKP1-8/]+ [wb] [KQkq-]+ (?:[a-h][36]|-) \d+ \d+$/.test(value)) continue;
+      if (!placement || value.split(" ", 1)[0] === placement) return value;
     }
     return null;
   }
 
-  function readMoves() {
+  function readMoves(atStart = false) {
     const scope = document.querySelector(".tview2") || document;
     const moves = [...scope.querySelectorAll("move")];
     if (!moves.length) return [];
     const active = moves.filter((move) => move.classList.contains("active")).pop();
+    if (atStart && !active) return [];
     const upto = active ? moves.indexOf(active) + 1 : moves.length;
     return moves
       .slice(0, upto)
@@ -396,93 +408,6 @@
   }
 
   const TYPE_LETTER = { pawn: "p", knight: "n", bishop: "b", rook: "r", queen: "q", king: "k" };
-
-  // Last board layout accepted from the DOM, so drags and animations do not
-  // get analyzed as if they were positions.
-  const stablePosition = { board: null, lastMove: null, fen: null };
-  let transientRead = false;
-
-  // A board position cannot tell a rook that never moved from one that moved
-  // and came back home. Keep a monotonic per-game record of lost rights and
-  // merge it with every stable read. Session storage keeps the record across
-  // reloads in the same tab.
-  const CASTLING_KEY = "kibitz.castling.";
-  const castlingLost = { K: false, Q: false, k: false, q: false };
-  let castlingGameId = null;
-
-  function gameIdFromPath() {
-    const match = location.pathname.match(/^\/(?:game\/)?([A-Za-z0-9]{8}(?:[A-Za-z0-9]{4})?)(?:\/|$)/);
-    if (!match) return null;
-    return ["analysis", "training", "practice"].includes(match[1]) ? null : match[1];
-  }
-
-  function resetCastlingState() {
-    const id = gameIdFromPath();
-    if (id === castlingGameId) return;
-    castlingGameId = id;
-    for (const key of Object.keys(castlingLost)) castlingLost[key] = false;
-    if (!id) return;
-    try {
-      const stored = JSON.parse(sessionStorage.getItem(CASTLING_KEY + id) || "null");
-      if (stored && typeof stored === "object") {
-        for (const key of Object.keys(castlingLost)) castlingLost[key] = stored[key] === true;
-      }
-    } catch {
-      // storage unavailable: start from the current board
-    }
-  }
-
-  function saveCastlingState() {
-    if (!castlingGameId) return;
-    try {
-      sessionStorage.setItem(CASTLING_KEY + castlingGameId, JSON.stringify(castlingLost));
-    } catch {
-      // storage unavailable
-    }
-  }
-
-  // Rights only ever go from available to lost. A transient or mid-drag
-  // layout never reaches this; readBoardFen calls it after a plausible read.
-  function syncCastlingLost(grid) {
-    let changed = false;
-    const lose = (key) => {
-      if (castlingLost[key]) return;
-      castlingLost[key] = true;
-      changed = true;
-    };
-    if (grid[0][4] !== "K") {
-      lose("K");
-      lose("Q");
-    }
-    if (grid[7][4] !== "k") {
-      lose("k");
-      lose("q");
-    }
-    if (grid[0][7] !== "R") lose("K");
-    if (grid[0][0] !== "R") lose("Q");
-    if (grid[7][7] !== "r") lose("k");
-    if (grid[7][0] !== "r") lose("q");
-    return changed;
-  }
-
-  function castlingField(grid) {
-    let castling = "";
-    if (!castlingLost.K && grid[0][4] === "K" && grid[0][7] === "R") castling += "K";
-    if (!castlingLost.Q && grid[0][4] === "K" && grid[0][0] === "R") castling += "Q";
-    if (!castlingLost.k && grid[7][4] === "k" && grid[7][7] === "r") castling += "k";
-    if (!castlingLost.q && grid[7][4] === "k" && grid[7][0] === "r") castling += "q";
-    return castling;
-  }
-
-  function resetPositionState(board) {
-    resetCastlingState();
-    stablePosition.board = board;
-    stablePosition.lastMove = null;
-    stablePosition.fen = null;
-    boardFenCache.revision = -1;
-    boardFenCache.fen = null;
-    lastRoute = location.pathname;
-  }
 
   function plausibleLayout(grid) {
     let whiteKings = 0;
@@ -499,28 +424,10 @@
     return whiteKings === 1 && blackKings === 1;
   }
 
-  // Game pages hide their move list behind obfuscated tags, so rebuild the
-  // position from the board itself: pieces for the layout, last-move squares
-  // for the side to move and en passant, home squares for castling.
-  function readBoardFen(board) {
+  function readBoardPosition(board) {
     const size = board.getBoundingClientRect().width / 8;
     const pieces = [...board.querySelectorAll("piece")];
     if (!size || !pieces.length) return null;
-
-    // Chessground marks the piece being dragged. Never read a position while
-    // a piece is in the air; keep the last stable one instead.
-    if (board.querySelector("piece.dragging")) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
-
-    // Moves animate the pieces. A read in the middle of that animation can
-    // latch a half-moved layout that then looks stable forever. Wait until
-    // the board has been quiet for a moment, then read it once.
-    if (lastBoardMutation && Date.now() - lastBoardMutation < 260) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
 
     const black = isFlipped(board);
     const squareOf = (el) => {
@@ -534,13 +441,15 @@
     const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
     for (const el of pieces) {
       const square = squareOf(el);
-      if (!square) continue;
+      if (!square || square.rank < 0 || square.rank > 7 || square.file < 0 || square.file > 7) continue;
       const cls = el.getAttribute("class") || "";
       const type = cls.match(/pawn|knight|bishop|rook|queen|king/)?.[0];
       if (!type) continue;
       const letter = TYPE_LETTER[type];
       grid[square.rank][square.file] = cls.includes("white") ? letter.toUpperCase() : letter;
     }
+
+    if (!plausibleLayout(grid)) return null;
 
     let placement = "";
     for (let rank = 7; rank >= 0; rank--) {
@@ -565,7 +474,8 @@
       .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
       .map(squareOf)
       .filter(Boolean);
-    let turn = "w";
+    const moves = readMoves(placement === "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR" && !lastSquares.length);
+    let turn = moves.length % 2 ? "b" : "w";
     let enPassant = "-";
     const occupied = lastSquares.filter((square) => grid[square.rank][square.file]);
     // Castling marks four squares. The king's destination square is still
@@ -583,59 +493,33 @@
       }
     }
 
-    const lastMoveKey = `${placement}|${lastSquares
-      .map((square) => `${square.file},${square.rank},${grid[square.rank][square.file] || ""}`)
-      .sort()
-      .join("|")}`;
-
-    if (stablePosition.fen && lastMoveKey === stablePosition.lastMove) {
-      // No completed move since the last read. If the layout changed anyway,
-      // a piece is mid-drag or mid-animation: keep the stable position and
-      // let the caller recheck once it settles. Never infer rights here.
-      const fen = `${placement} ${turn} ${castlingField(grid) || "-"} ${enPassant} 0 1`;
-      transientRead = fen !== stablePosition.fen;
-      return stablePosition.fen;
-    }
-    if (!plausibleLayout(grid)) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
-
-    if (syncCastlingLost(grid)) saveCastlingState();
-    const fen = `${placement} ${turn} ${castlingField(grid) || "-"} ${enPassant} 0 1`;
-    transientRead = false;
-    stablePosition.lastMove = lastMoveKey;
-    stablePosition.fen = fen;
-    return fen;
+    // The visible layout alone cannot prove that a king or rook has never moved.
+    return { boardFen: `${placement} ${turn} - ${enPassant} 0 1`, moves };
   }
 
   function position() {
     const board = findBoard();
+    if (unsupportedVariant(board)) return { unsupported: true };
+    if (board && (board.querySelector("piece.dragging") || Date.now() - lastBoardMutation < 260)) {
+      return { transient: true };
+    }
     const route = location.pathname;
-    if (route !== lastRoute || (board && stablePosition.board !== board)) {
-      // New game, new analysis route, or a rebuilt board: never carry the
-      // previous position over.
-      resetPositionState(board);
+    if (route !== lastRoute || boardFenCache.board !== board) {
+      lastRoute = route;
+      boardFenCache.board = board;
+      boardFenCache.revision = -1;
+      boardFenCache.position = null;
     }
-    const fen = readFenInput();
-    if (fen) return { fen };
-    if (board) {
-      if (boardFenCache.revision !== boardRevision) {
-        const fresh = readBoardFen(board);
-        boardFenCache.fen = fresh;
-        boardFenCache.transient = transientRead;
-        // Never cache a miss or a mid-drag/mid-animation fallback: nothing
-        // will invalidate it afterwards, so it would hide the real position
-        // until the next move or a reload.
-        boardFenCache.revision = fresh && !transientRead ? boardRevision : -1;
-      }
-      if (boardFenCache.fen) {
-        return boardFenCache.transient ? { fen: boardFenCache.fen, transient: true } : { fen: boardFenCache.fen };
-      }
+    if (board && boardFenCache.revision !== boardRevision) {
+      boardFenCache.position = readBoardPosition(board);
+      if (boardFenCache.position) boardFenCache.revision = boardRevision;
     }
+    const observed = boardFenCache.position;
+    const fen = readFenInput(observed?.boardFen.split(" ", 1)[0]);
+    if (fen) return { fen, moves: observed?.moves };
+    if (observed) return observed;
     const moves = readMoves();
-    if (moves.length) return { moves };
-    return null;
+    return moves.length ? { moves } : null;
   }
 
   function draw(data) {
@@ -847,7 +731,7 @@
     } else if (key === "r") {
       if (String(config.engine || "").startsWith("maia3") && (Number(config.maia3Temp) || 0) > 0) {
         event.preventDefault();
-        globalThis.__kibitzDriver?.refresh?.();
+        globalThis.__kibitzDriver?.refresh?.({ resample: true });
       }
     }
   }
@@ -930,7 +814,7 @@
   function updateOdds(data) {
     const box = document.querySelector(".kibitz-panel .kibitz-odds");
     if (!box) return;
-    const line = data && !data.error && !data.cancelled ? data.lines?.[0] || data.best : null;
+    const line = data?.eval;
     const white = line ? winChance(line.whitePovCp ?? null, line.whitePovMate ?? null) : null;
     if (white === null) {
       box.hidden = true;
@@ -1255,7 +1139,7 @@
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["style", "class"],
+    attributeFilter: ["style", "class", "data-variant", "href"],
   });
 
   // Safety net for SPA navigation: if the board was swapped without a
@@ -1287,7 +1171,7 @@
     draw,
     clear: clearSvg,
     isEmpty: () => {
-      const svg = document.querySelector("svg.kibitz-overlay");
+      const svg = findBoard()?.parentElement?.querySelector(":scope > svg.kibitz-overlay");
       return !svg || svg.childElementCount === 0;
     },
     configure,

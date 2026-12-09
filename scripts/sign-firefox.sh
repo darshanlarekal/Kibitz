@@ -10,22 +10,25 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 npm run build:packages
-rm -f dist/*.xpi
+version="$(node -p 'require("./package.json").version')"
+unzip -tq "dist/kibitz-chromium-${version}.zip"
+artifacts="$(mktemp -d dist/.firefox-sign.XXXXXXXX)"
+trap 'rm -rf -- "$artifacts"' EXIT
 
 npx --yes web-ext@10.9.0 sign \
   --source-dir dist/firefox \
-  --artifacts-dir dist \
+  --artifacts-dir "$artifacts" \
   --channel unlisted \
   --api-key "$WEB_EXT_API_KEY" \
   --api-secret "$WEB_EXT_API_SECRET" \
   --no-input
 
-version="$(node -p 'require("./package.json").version')"
-xpi="$(find dist -maxdepth 1 -type f -name '*.xpi' -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)"
-if [ -z "$xpi" ]; then
-  echo "web-ext did not produce an XPI" >&2
+shopt -s nullglob
+xpis=("$artifacts"/*.xpi)
+if [ "${#xpis[@]}" -ne 1 ]; then
+  echo "Expected exactly one signed XPI from web-ext" >&2
   exit 1
 fi
-
-mv "$xpi" "dist/kibitz-firefox-${version}.xpi"
-node scripts/checksums.mjs
+unzip -tq "${xpis[0]}"
+mv -- "${xpis[0]}" "dist/kibitz-firefox-${version}.xpi"
+node scripts/checksums.mjs --signed

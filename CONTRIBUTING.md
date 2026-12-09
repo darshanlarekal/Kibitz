@@ -18,8 +18,8 @@ npm run build:packages
 Load `dist/chromium/` once in `chrome://extensions` with Developer mode on.
 For Firefox, load `dist/firefox/manifest.json` from
 `about:debugging#/runtime/this-firefox` as a temporary add-on. After changing
-a source file, rebuild, reload the extension, and refresh the site. Content
-scripts stay cached until the extension is reloaded.
+a source file, run `npm run build:ext` and `npm run build:packages`, then
+reload the extension and refresh the site.
 
 The doctor is safe to run at any time:
 
