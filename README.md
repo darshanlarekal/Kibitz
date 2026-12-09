@@ -219,9 +219,8 @@ package as `kibitz-firefox-0.9.1-preview.zip`. Temporary Firefox add-ons
 disappear when Firefox restarts. The 0.9.2 release publishes the signed
 `kibitz-firefox-0.9.2.xpi` for normal installation.
 
-After changing `overlay.js`, `extension/driver.js`, or the chess.com sources,
-run `npm run build:packages`, press reload on the Kibitz card, and refresh the
-site. For Firefox, reload the temporary add-on.
+After changing an overlay or driver, run `npm run build:ext` and
+`npm run build:packages`. Reload the extension and refresh the site.
 
 The standalone coach board is at http://localhost:4173 after `npm start`.
 
@@ -241,11 +240,12 @@ export WEB_EXT_API_SECRET="..."
 npm run sign:firefox
 ```
 
-The script builds both packages, submits the Firefox folder to AMO as an
-unlisted add-on, renames the signed file to
-`dist/kibitz-firefox-<version>.xpi`, and refreshes `dist/SHA256SUMS.txt`.
-The API secret is read from the environment and is never written to the
-repository.
+The script builds both packages and submits the Firefox folder to AMO as an
+unlisted add-on. It replaces `dist/kibitz-firefox-<version>.xpi` only after
+successful signing and writes checksums for the Chromium ZIP and signed XPI.
+Before uploading them, run `npm run verify:release -- --signed`. For an
+unsigned build, use `npm run checksums` and `npm run verify:release` instead.
+The API secret is read from the environment and never written to the repo.
 
 ---
 
@@ -381,23 +381,17 @@ Temperature and Top P only apply to Maia 3.
 - Top P keeps the smallest set of moves whose probabilities add up to P,
   renormalizes, and samples from that set. `1.0` keeps all moves. Lower
   values cut the unlikely tail. It only matters when temperature is above 0.
-- When sampling, the sampled move becomes the primary arrow. The remaining
-  arrows are the top policy alternatives. If the sample fell outside the
-  MultiPV list, it is added with a `·` score.
+- The sample becomes the primary arrow; the others are the top policy
+  alternatives. A sample outside the ranked list has a `·` score. Win odds
+  still use the position evaluation, not the sampled arrow.
 
 ---
 
 ## chess.com
 
-chess.com uses a separate content script built from
-`extension/chesscom-overlay.js` and `extension/chesscom-driver.js`. The
-lichess code stays untouched.
-
-The adapter reads:
-
-- Piece classes such as `wp` and `bk`, plus `square-54` coordinates.
-- The chess.com move list for the side to move and completed moves.
-- Last-move highlights for en passant.
+Chess.com and lichess use separate board readers and share the request
+lifecycle. Chess.com reads piece and square classes, last-move highlights,
+and the move list when it is available.
 
 Kibitz coaches one side at a time. With Opponent hints off, only your side
 gets arrows on live games, analysis, and review. Bot games work. Board and
@@ -412,12 +406,10 @@ network rules do not block the board reader.
 
 ## Live games vs analysis
 
-On lichess, the side to move in a live game comes from the running clock. On
-chess.com, it comes from the move list. Analysis pages and finished-game
-review have no running clock, so Auto takes the coached side from the board
-orientation. On lichess, win odds update for both sides; Opponent hints only
-controls whether the opponent's arrows and chips are drawn. Turn it on to see
-arrows for both sides.
+Lichess uses the running clock on live boards. On analysis and review boards,
+and on Chess.com, the board reader uses the position and move information
+instead. Both sites update win odds on either turn. Opponent hints only
+controls whether the opponent's arrows and chips are drawn.
 
 On lichess, Auto coaches the side at the bottom of the board and the K panel
 shows the detected color next to Auto. Flipping the board switches Auto, so
@@ -428,6 +420,10 @@ orientation. The Coach setting always wins.
 Kibitz targets standard chess. Chess960, Horde, Crazyhouse, and other variants
 are not supported; an unsupported position shows a short error chip instead of
 hints.
+
+Kibitz uses castling rights from the shown FEN or replays moves when they
+match the shown board. If neither source proves castling rights, the fallback
+does not suggest castling.
 
 ---
 
@@ -516,17 +512,23 @@ GET /api/hint?moves=e4,e5,Nf3&depth=12&multipv=3&elo=1500&temperature=0&topP=1
 `maia3-5m`, `maia3-23m`, or `maia3-79m`. The engine choice is global and
 persists until another switch. Hints use the active engine; the `engine` query
 parameter on `/api/hint` is no longer used. Hints accept `elo` for Maia 3 and
-`temperature` and `topP` for Maia 3. `/api/health` reports the active engine
-and readiness. `/api/engines` lists every engine and whether its files are
-installed.
+`temperature` and `topP` for Maia 3. `/api/health` identifies the Kibitz
+server and reports the active engine and readiness. `/api/engines` lists
+every engine and whether its files are installed.
 
 `/api/engine` and `/api/hint` require an `x-kibitz-client` header and are
 limited to the lichess, chess.com, and extension origins. `/api/health` and
 `/api/engines` are read-only. For manual requests, add
 `-H "x-kibitz-client: local"` to curl.
 
-The response includes the FEN, side to move, the best line, ranked lines with
-SAN, UCI, eval, and the engine id.
+Send `fen` for a known position, or `moves` for SAN history from the standard
+start. The site adapters send `boardFen` with move history when they can
+read the layout and turn but cannot verify all of the FEN fields locally.
+Only a replay that reaches the shown position can supply the missing rights.
+
+The response includes the FEN, turn, engine id, best move, ranked lines, and
+a separate position `eval`. Terminal positions have a `terminal` reason
+instead of engine lines.
 
 ---
 
@@ -551,8 +553,10 @@ and it also supports chess.com.
 - `server.js` - static server and hint API; launches Stockfish, lc0, and the
   Maia 3 Python engine on demand.
 - `overlay.js` - lichess overlay: position reading, arrows, settings.
-- `extension/driver.js` - lichess board watcher and hint requests.
-- `extension/content.js` - generated from `overlay.js` and `driver.js`.
+- `extension/driver.js` - lichess board and clock observations.
+- `extension/hint-driver.js` - request, cancellation, caching, and repaint
+  lifecycle shared by both adapters.
+- `extension/content.js` - generated lichess content script.
 - `extension/chesscom-overlay.js` - chess.com overlay and position reader.
 - `extension/chesscom-driver.js` - chess.com board watcher.
 - `extension/chesscom-content.js` - generated chess.com content script.
@@ -565,7 +569,7 @@ and it also supports chess.com.
 - `scripts/build-chromium.mjs` - builds the Chromium folder and zip.
 - `scripts/build-firefox.mjs` - builds the Firefox folder and AMO zip.
 - `scripts/package-utils.mjs` - shared browser package staging.
-- `scripts/checksums.mjs` - writes `dist/SHA256SUMS.txt`.
+- `scripts/checksums.mjs` - writes or verifies the published asset checksums.
 - `scripts/sign-firefox.sh` - signs the Firefox build through AMO.
 - `.github/workflows/ci.yml` - tests, packages, lints, and uploads artifacts.
 - `scripts/setup.sh` - interactive installer and doctor.
@@ -592,6 +596,7 @@ and it also supports chess.com.
 After changing the overlay or a driver:
 
 ```
+npm run build:ext
 npm run build:packages
 ```
 
@@ -658,6 +663,8 @@ Before opening a pull request:
 
 ```
 ./scripts/setup.sh --verify
+npm run build:ext
+npm test
 npm run build:packages
 ```
 

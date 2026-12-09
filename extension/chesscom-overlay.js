@@ -121,7 +121,14 @@
   let lastBoardMutation = 0;
   let lastRoute = location.pathname;
   let upkeepTimer = null;
-  const boardFenCache = { revision: -1, fen: null, transient: false };
+  const boardFenCache = { revision: -1, board: null, position: null };
+
+  function unsupportedVariant(board) {
+    if (/^\/variants(?:\/|$)/.test(location.pathname)) return true;
+    const variant = board?.closest("[data-variant]")?.dataset.variant
+      || new URLSearchParams(location.search).get("variant");
+    return Boolean(variant && !/^(?:standard|chess|classic|fromPosition)$/i.test(variant));
+  }
 
   function findBoard() {
     if (boardEl?.isConnected) return boardEl;
@@ -398,46 +405,7 @@
     while (svg.firstChild) svg.removeChild(svg.firstChild);
   }
 
-  const STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
-
-  function placementOf(board) {
-    const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
-    for (const el of board.querySelectorAll(".piece")) {
-      const cls = el.getAttribute("class") || "";
-      const token = cls.split(/\s+/).find((part) => /^[wb][pnbrqk]$/.test(part));
-      const square = /square-(\d)(\d)/.exec(cls);
-      if (!token || !square) continue;
-      const file = Number(square[1]) - 1;
-      const rank = Number(square[2]) - 1;
-      if (file < 0 || file > 7 || rank < 0 || rank > 7) continue;
-      grid[rank][file] = token[0] === "w" ? token[1].toUpperCase() : token[1];
-    }
-    let placement = "";
-    for (let rank = 7; rank >= 0; rank--) {
-      let empty = 0;
-      for (let file = 0; file < 8; file++) {
-        const piece = grid[rank][file];
-        if (piece) {
-          if (empty) {
-            placement += empty;
-            empty = 0;
-          }
-          placement += piece;
-        } else {
-          empty++;
-        }
-      }
-      if (empty) placement += empty;
-      if (rank) placement += "/";
-    }
-    return placement;
-  }
-
-  function isStandardStart(board) {
-    return Boolean(board) && placementOf(board) === STANDARD_START;
-  }
-
-  function readFenInput(board) {
+  function readFenInput() {
     let fen = null;
     try {
       fen = new URL(location.href).searchParams.get("fen");
@@ -446,26 +414,20 @@
     }
     if (!fen) return null;
     fen = fen.replace(/_/g, " ").replace(/\s+/g, " ").trim();
-    if (!/^[rnbqkpRNBQKP1-8/]+ [wb] [KQkqA-Ha-h-]+ [a-h1-8-]+ \d+ \d+$/.test(fen)) return null;
-    const placement = board ? placementOf(board) : "";
-    if (placement && placement !== fen.split(" ")[0]) return null;
+    if (!/^[rnbqkpRNBQKP1-8/]+ [wb] [KQkq-]+ (?:[a-h][36]|-) \d+ \d+$/.test(fen)) return null;
     return fen;
   }
 
-  function readMoves(board) {
+  function readMoves(atStart = false) {
     const nodes = [
       ...document.querySelectorAll(".play-controller-moveList .node.main-line-ply, .move-list .node.main-line-ply"),
     ];
     if (!nodes.length) return [];
     const selected = document.querySelector(
-      ".play-controller-moveList .node .selected, .move-list .node .selected"
+      ".play-controller-moveList .node.selected, .play-controller-moveList .node .selected, .move-list .node.selected, .move-list .node .selected"
     );
     const selectedNode = selected?.closest?.(".node");
-    if (!selectedNode && !board?.querySelector(".highlight") && isStandardStart(board)) {
-      // A review at move 0 has no selected node but the whole move list is
-      // still rendered. Do not treat that as the final position.
-      return [];
-    }
+    if (!selectedNode && atStart) return [];
     const upto =
       selectedNode && nodes.includes(selectedNode) ? nodes.indexOf(selectedNode) + 1 : nodes.length;
     return nodes
@@ -474,21 +436,7 @@
       .filter(Boolean);
   }
 
-  const TYPE_LETTER = { pawn: "p", knight: "n", bishop: "b", rook: "r", queen: "q", king: "k" };
-
-  // Last board layout accepted from the DOM, so drags and animations do not
-  // get analyzed as if they were positions.
-  const stablePosition = { board: null, lastMove: null, fen: null };
-  let transientRead = false;
-
-  function resetPositionState(board) {
-    stablePosition.board = board;
-    stablePosition.lastMove = null;
-    stablePosition.fen = null;
-    boardFenCache.revision = -1;
-    boardFenCache.fen = null;
-    lastRoute = location.pathname;
-  }
+  const STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 
   function plausibleLayout(grid) {
     let whiteKings = 0;
@@ -505,24 +453,9 @@
     return whiteKings === 1 && blackKings === 1;
   }
 
-  // Game pages hide their move list behind obfuscated tags, so rebuild the
-  // position from the board itself: pieces for the layout, last-move squares
-  // for the side to move and en passant, home squares for castling.
-  function readBoardFen(board) {
-    const pieces = [...board.querySelectorAll(".piece")];
+  function readBoardPosition(board, startPlacement) {
+    const pieces = board.querySelectorAll(".piece");
     if (!pieces.length) return null;
-
-    // Chess.com marks the dragged piece. Never read while it is in the air.
-    if (board.querySelector(".piece.dragging")) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
-
-    // Moves animate the pieces. Wait for the board to be quiet before reading.
-    if (lastBoardMutation && Date.now() - lastBoardMutation < 260) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
 
     const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
     for (const el of pieces) {
@@ -535,6 +468,8 @@
       if (file < 0 || file > 7 || rank < 0 || rank > 7) continue;
       grid[rank][file] = token[0] === "w" ? token[1].toUpperCase() : token[1];
     }
+
+    if (!plausibleLayout(grid)) return null;
 
     let placement = "";
     for (let rank = 7; rank >= 0; rank--) {
@@ -555,7 +490,6 @@
       if (rank) placement += "/";
     }
 
-    const moves = readMoves(board);
     const lastSquares = [...board.querySelectorAll(".highlight")]
       .map((el) => {
         const match = /square-(\d)(\d)/.exec(el.getAttribute("class") || "");
@@ -565,6 +499,7 @@
       .filter(Boolean)
       .filter((square) => square.file >= 0 && square.file < 8 && square.rank >= 0 && square.rank < 8);
 
+    const moves = readMoves(placement === startPlacement && !lastSquares.length);
     // Prefer the last-move highlight for the side to move. Chess.com's move
     // list markup changes and a partial list must not decide the turn.
     let turn = "w";
@@ -596,67 +531,39 @@
       }
     }
 
-    let castling = "";
-    if (grid[0][4] === "K") {
-      if (grid[0][7] === "R") castling += "K";
-      if (grid[0][0] === "R") castling += "Q";
-    }
-    if (grid[7][4] === "k") {
-      if (grid[7][7] === "r") castling += "k";
-      if (grid[7][0] === "r") castling += "q";
-    }
-
-    const fen = `${placement} ${turn} ${castling || "-"} ${enPassant} 0 1`;
-    // Keyed on the completed moves and highlighted squares, not the piece
-    // layout, so a drag cannot be mistaken for a new move.
-    const lastMoveKey = `${moves.length}|${placement}|${lastSquares
-      .map((square) => `${square.file},${square.rank}`)
-      .sort()
-      .join("|")}`;
-
-    if (stablePosition.fen && lastMoveKey === stablePosition.lastMove) {
-      transientRead = fen !== stablePosition.fen;
-      return stablePosition.fen;
-    }
-    if (!plausibleLayout(grid)) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
-
-    transientRead = false;
-    stablePosition.lastMove = lastMoveKey;
-    stablePosition.fen = fen;
-    return fen;
+    return {
+      boardFen: `${placement} ${turn} - ${enPassant} 0 1`,
+      moves,
+      advanced: lastSquares.length > 0 || moves.length > 0,
+    };
   }
 
   function position() {
     const board = findBoard();
+    if (unsupportedVariant(board)) return { unsupported: true };
+    if (board && (board.querySelector(".piece.dragging") || Date.now() - lastBoardMutation < 260)) {
+      return { transient: true };
+    }
+    const initialFen = readFenInput();
+    const startPlacement = initialFen ? initialFen.split(" ", 1)[0] : STANDARD_START;
     const route = location.pathname;
-    if (route !== lastRoute || (board && stablePosition.board !== board)) {
-      // New game, new analysis route, or a rebuilt board: never carry the
-      // previous position over.
-      resetPositionState(board);
+    if (route !== lastRoute || boardFenCache.board !== board) {
+      lastRoute = route;
+      boardFenCache.board = board;
+      boardFenCache.revision = -1;
+      boardFenCache.position = null;
     }
-    const urlFen = readFenInput(board);
-    if (urlFen) return { fen: urlFen };
-    if (board) {
-      if (boardFenCache.revision !== boardRevision) {
-        const fresh = readBoardFen(board);
-        boardFenCache.fen = fresh;
-        boardFenCache.transient = transientRead;
-        // Never cache a miss or a mid-drag/mid-animation fallback: nothing
-        // will invalidate it afterwards, so it would hide the real position
-        // until the next move or a reload.
-        boardFenCache.revision = fresh && !transientRead ? boardRevision : -1;
-      }
-      if (boardFenCache.fen) {
-        return boardFenCache.transient ? { fen: boardFenCache.fen, transient: true } : { fen: boardFenCache.fen };
-      }
+    if (board && boardFenCache.revision !== boardRevision) {
+      boardFenCache.position = readBoardPosition(board, startPlacement);
+      if (boardFenCache.position) boardFenCache.revision = boardRevision;
     }
-    // The board could not be read; the move list is the last resort.
-    const moves = readMoves(board);
-    if (moves.length) return { moves };
-    return null;
+    const observed = boardFenCache.position;
+    if (initialFen && !observed?.advanced && (!observed || observed.boardFen.startsWith(`${startPlacement} `))) {
+      return { fen: initialFen };
+    }
+    if (observed) return observed;
+    const moves = readMoves();
+    return moves.length ? { moves } : null;
   }
 
   function draw(data) {
@@ -867,7 +774,7 @@
     } else if (key === "r") {
       if (String(config.engine || "").startsWith("maia3") && (Number(config.maia3Temp) || 0) > 0) {
         event.preventDefault();
-        globalThis.__kibitzDriver?.refresh?.();
+        globalThis.__kibitzDriver?.refresh?.({ resample: true });
       }
     }
   }
@@ -950,7 +857,7 @@
   function updateOdds(data) {
     const box = document.querySelector(".kibitz-panel .kibitz-odds");
     if (!box) return;
-    const line = data && !data.error && !data.cancelled ? data.lines?.[0] || data.best : null;
+    const line = data?.eval;
     const white = line ? winChance(line.whitePovCp ?? null, line.whitePovMate ?? null) : null;
     if (white === null) {
       box.hidden = true;
@@ -1269,7 +1176,7 @@
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["style", "class"],
+    attributeFilter: ["style", "class", "data-variant"],
   });
 
   // Safety net for SPA navigation: if the board was swapped without a
@@ -1301,7 +1208,7 @@
     draw,
     clear: clearSvg,
     isEmpty: () => {
-      const svg = document.querySelector("svg.kibitz-overlay");
+      const svg = findBoard()?.parentElement?.querySelector(":scope > svg.kibitz-overlay");
       return !svg || svg.childElementCount === 0;
     },
     configure,

@@ -1,0 +1,105 @@
+import { Chess } from "chess.js";
+
+function readBoard(params) {
+  const fen = params.get("fen");
+  const reference = fen || params.get("boardFen");
+  const moves = params.get("moves");
+  if (!moves) return new Chess(reference || undefined);
+
+  const replay = new Chess();
+  try {
+    for (const san of moves.split(",")) replay.move(san);
+  } catch (error) {
+    if (reference) return new Chess(reference);
+    throw error;
+  }
+  if (!reference) return replay;
+
+  const fallback = new Chess(reference);
+  const expected = fallback.fen();
+  const replayFen = replay.fen();
+  // A DOM snapshot has no move history: verify its layout and turn before trusting a replay.
+  const matches = fen
+    ? replayFen === expected
+    : replayFen.split(" ", 2).join(" ") === expected.split(" ", 2).join(" ");
+  return matches ? replay : fallback;
+}
+
+function playableFen(fen) {
+  const [placement, turn] = fen.split(" ");
+  const pawns = { w: 0, b: 0 };
+  const pieces = { w: 0, b: 0 };
+  for (const piece of placement) {
+    if (!/[prnbqk]/i.test(piece)) continue;
+    const color = piece === piece.toUpperCase() ? "w" : "b";
+    if (++pieces[color] > 16) return false;
+    if (piece.toLowerCase() === "p" && ++pawns[color] > 8) return false;
+  }
+  // The side that just moved cannot be in check, including from an adjacent king.
+  return !new Chess(`${placement} ${turn === "w" ? "b" : "w"} - - 0 1`).inCheck();
+}
+
+export function hintPosition(params) {
+  const board = readBoard(params);
+  const fen = board.fen();
+  if (!playableFen(fen)) throw new Error("invalid position");
+  const terminal = board.isGameOver()
+    ? board.isCheckmate() ? "checkmate" : board.isStalemate() ? "stalemate" : "draw"
+    : null;
+  return { fen, turn: board.turn(), terminal };
+}
+
+function evalText(whitePovCp, whitePovMate) {
+  if (whitePovMate !== null) return `${whitePovMate > 0 ? "" : "-"}M${Math.abs(whitePovMate)}`;
+  if (whitePovCp === null) return "·";
+  return `${whitePovCp >= 0 ? "+" : "−"}${(Math.abs(whitePovCp) / 100).toFixed(1)}`;
+}
+
+function describeLine(probe, slot, sign) {
+  const uci = slot.pv?.[0];
+  if (!uci) return null;
+  let san = null;
+  try {
+    san = probe.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+    probe.undo();
+  } catch {
+    // Keep the engine's UCI when chess.js cannot name the move.
+  }
+  const cp = slot.cp ?? null;
+  const mate = slot.mate ?? null;
+  const whitePovCp = cp === null ? null : cp * sign;
+  const whitePovMate = mate === null ? null : mate * sign;
+  return {
+    rank: slot.rank,
+    uci,
+    san,
+    cp,
+    mate,
+    whitePovCp,
+    whitePovMate,
+    text: evalText(whitePovCp, whitePovMate),
+  };
+}
+
+export function formatHint(fen, turn, result, multipv, maia3) {
+  const probe = new Chess(fen);
+  const sign = turn === "w" ? 1 : -1;
+  const lines = (result.lines ?? []).map((slot) => describeLine(probe, slot, sign)).filter(Boolean);
+  const scored = lines.find((line) => line.cp !== null || line.mate !== null);
+  let evaluation = null;
+  if (scored) {
+    const { cp, mate, whitePovCp, whitePovMate, text } = scored;
+    evaluation = { cp, mate, whitePovCp, whitePovMate, text };
+  }
+  if (maia3 && result.uci) {
+    // The Maia sample changes the primary arrow, not the position score.
+    const index = lines.findIndex((line) => line.uci === result.uci);
+    if (index > 0) lines.unshift(...lines.splice(index, 1));
+    else if (index === -1) lines.unshift(describeLine(probe, { pv: [result.uci] }, sign));
+    if (lines.length > multipv) lines.length = multipv;
+    lines.forEach((line, rank) => { line.rank = rank + 1; });
+  } else if (lines.length && result.uci) {
+    lines[0].uci = result.uci;
+  }
+  return { best: lines[0] ?? null, lines, eval: evaluation };
+}

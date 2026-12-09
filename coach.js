@@ -108,16 +108,21 @@
   }
 
   function fenOf(position) {
-    if (position.fen) return position.fen;
+    const reference = position.fen || position.boardFen;
+    if (!position.moves?.length) return reference;
     const game = new Chess();
-    for (const san of position.moves) {
-      try {
-        game.move(san);
-      } catch {
-        break;
-      }
+    try {
+      for (const san of position.moves) game.move(san);
+    } catch (error) {
+      if (reference) return reference;
+      throw error;
     }
-    return game.fen();
+    const fen = game.fen();
+    if (!reference) return fen;
+    const matches = position.fen
+      ? fen === reference
+      : fen.split(" ", 2).join(" ") === reference.split(" ", 2).join(" ");
+    return matches ? fen : reference;
   }
 
   function evalText(cp, mate, whitePovCp, whitePovMate) {
@@ -164,12 +169,19 @@
     const overlay = globalThis.__kibitzOverlay;
     if (!overlay) return;
 
+    const config = overlay.config;
     const position = overlay.position();
-    if (!position) {
-      overlay.clear();
-      lastFen = "";
+    if (!position || config.paused || position.unsupported) {
+      if (position?.unsupported && !config.paused) {
+        if (lastFen !== "unsupported") overlay.draw({ error: true, message: "position unsupported" });
+        lastFen = "unsupported";
+      } else {
+        overlay.clear();
+        lastFen = "";
+      }
       return;
     }
+    if (position.transient) return schedule();
 
     let fen;
     try {
@@ -179,13 +191,6 @@
     }
     if (fen === lastFen) return;
     lastFen = fen;
-
-    const config = overlay.config;
-    const turn = new Chess(fen).turn();
-    if (!overlay.myTurn(turn)) {
-      overlay.clear();
-      return;
-    }
 
     overlay.clear();
     const result = await requestHint(fen, config.depth, config.multiPv);
