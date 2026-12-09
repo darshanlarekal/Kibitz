@@ -238,6 +238,13 @@
     // Always request the position: the win odds are useful on the opponent's
     // turn even when Opponent hints keeps their arrows hidden.
     const myTurn = overlay.myTurn(turn);
+    if (!myTurn) {
+      // Clear the previous side's arrows now. The odds-only request can take
+      // a full-depth search, and leaving the old arrows up looks like a hint
+      // for the wrong side (for example after turning Opponent hints off).
+      overlay.clear();
+      lastDrawn = null;
+    }
 
     const engineOk = await syncEngine(engine);
     if (destroyed || id !== seq) return;
