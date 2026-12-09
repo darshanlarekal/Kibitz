@@ -255,10 +255,12 @@
     // including the opponent-turn and no-position paths below.
     const id = ++seq;
 
-    if (!overlay.myTurn(turn)) {
+    // Request the position even on the opponent's turn: the overlay draws
+    // the win odds and gates the arrows on its own.
+    const myTurn = overlay.myTurn(turn);
+    if (!myTurn) {
       overlay.clear();
       lastDrawn = null;
-      return status("opponent-turn");
     }
 
     const engineOk = await syncEngine(engine);
