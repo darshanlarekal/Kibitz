@@ -22,6 +22,11 @@ All notable changes to Kibitz are documented here. The project follows
 - Analysis and review boards use the board's last move for the side to move;
   a stale clock no longer makes the overlay analyze the wrong side after
   navigating back through the move list.
+- Chess.com shows win odds on the opponent's turn and draws them before the
+  arrow gate.
+- Chess.com uses the board FEN when the move list is incomplete, fixing
+  `position unsupported` on the current UI; the last-move highlight decides
+  the side to move.
 
 ## [0.9.2] - 2026-12-08
 

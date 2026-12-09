@@ -557,7 +557,6 @@
     }
 
     const moves = readMoves(board);
-    let turn = moves.length ? (moves.length % 2 === 0 ? "w" : "b") : "w";
     const lastSquares = [...board.querySelectorAll(".highlight")]
       .map((el) => {
         const match = /square-(\d)(\d)/.exec(el.getAttribute("class") || "");
@@ -567,9 +566,10 @@
       .filter(Boolean)
       .filter((square) => square.file >= 0 && square.file < 8 && square.rank >= 0 && square.rank < 8);
 
-    // If the move list is not readable, fall back to the last-move highlight
-    // to work out the side to move.
-    if (!moves.length && lastSquares.length) {
+    // Prefer the last-move highlight for the side to move. Chess.com's move
+    // list markup changes and a partial list must not decide the turn.
+    let turn = "w";
+    if (lastSquares.length) {
       const occupied = lastSquares.filter((square) => grid[square.rank][square.file]);
       const destination =
         occupied.find((square) => grid[square.rank][square.file].toLowerCase() === "k") ||
@@ -577,6 +577,8 @@
         null;
       const mover = destination ? grid[destination.rank][destination.file] : null;
       if (mover) turn = mover === mover.toUpperCase() ? "b" : "w";
+    } else if (moves.length) {
+      turn = moves.length % 2 === 0 ? "w" : "b";
     }
 
     let enPassant = "-";
@@ -638,8 +640,6 @@
     }
     const urlFen = readFenInput(board);
     if (urlFen) return { fen: urlFen };
-    const moves = readMoves(board);
-    if (moves.length) return { moves };
     if (board) {
       if (boardFenCache.revision !== boardRevision) {
         const fresh = readBoardFen(board);
@@ -654,6 +654,9 @@
         return boardFenCache.transient ? { fen: boardFenCache.fen, transient: true } : { fen: boardFenCache.fen };
       }
     }
+    // The board could not be read; the move list is the last resort.
+    const moves = readMoves(board);
+    if (moves.length) return { moves };
     return null;
   }
 
@@ -673,14 +676,10 @@
       return true;
     }
 
-    // Only coach the side the player controls, unless this is analysis or
-    // opponent hints are on.
+    // Draw the win odds first; the arrows stay gated to the coached side.
     const turn = data.turn;
-    if (turn && !coachable(board, turn)) {
-      hideOdds();
-      return true;
-    }
     updateOdds(data);
+    if (turn && !coachable(board, turn)) return true;
 
     const black = isFlipped(board);
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
@@ -1648,10 +1647,12 @@
     // including the opponent-turn and no-position paths below.
     const id = ++seq;
 
-    if (!overlay.myTurn(turn)) {
+    // Request the position even on the opponent's turn: the overlay draws
+    // the win odds and gates the arrows on its own.
+    const myTurn = overlay.myTurn(turn);
+    if (!myTurn) {
       overlay.clear();
       lastDrawn = null;
-      return status("opponent-turn");
     }
 
     const engineOk = await syncEngine(engine);
