@@ -1417,6 +1417,10 @@
   // On a live game the running clock is the authoritative side to move.
   // Last-move squares can be ambiguous during castling or animations.
   function turnFromClock() {
+    // Analysis and review boards keep a clock on screen, but its running
+    // class is stale once you navigate to another ply. The analysis move
+    // list is present there, so use the board's last-move turn instead.
+    if (document.querySelector(".tview2 move")) return null;
     const running = document.querySelector(".rclock.running");
     if (!running) return null;
     if (running.classList.contains("rclock-white")) return "w";
