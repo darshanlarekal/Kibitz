@@ -9,7 +9,7 @@
 
   globalThis.__kibitzOverlay?.destroy();
 
-  const defaults = { multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
+  const defaults = { multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false, palette: "classic" };
   let config = { ...defaults };
   let storageListener = null;
   let uiHidden = false;
@@ -121,6 +121,7 @@
   let lastBoardMutation = 0;
   let lastRoute = location.pathname;
   let upkeepTimer = null;
+  let lastData = null;
   const boardFenCache = { revision: -1, fen: null, transient: false };
 
   function findBoard() {
@@ -239,17 +240,68 @@
     return black ? { x: 7 - file, y: rank } : { x: file, y: 7 - rank };
   }
 
-  // Rank 1 is the strongest line, so it gets the boldest arrow.
-  const LINE_STYLES = [
-    { color: "#94c74e", width: 0.16, opacity: 0.9 },
-    { color: "#7bb03f", width: 0.125, opacity: 0.72 },
-    { color: "#649433", width: 0.1, opacity: 0.58 },
-    { color: "#527a29", width: 0.085, opacity: 0.48 },
-    { color: "#446620", width: 0.07, opacity: 0.4 },
-  ];
+  // Arrow palettes. Rank 1 is the strongest line, so it gets the boldest
+  // arrow in every palette. Width and opacity step down with rank, and each
+  // arrow carries a numbered badge, so ranks never depend on color alone.
+  // `ink` is the badge number color, `outline` adds a dark halo so arrows
+  // stay readable on light, dark and colored board themes.
+  //
+  //   classic  the original green ramp (default).
+  //   high     saturated, widely spaced hues with a dark halo.
+  //   cb       Okabe-Ito colors, safe for the common color-vision
+  //            deficiencies, with a dark halo.
+  const WIDTHS = [0.16, 0.125, 0.1, 0.085, 0.07];
+  const DARK_INK = "#14110c";
+  const LIGHT_INK = "#f1e8d5";
+  const PALETTES = {
+    classic: {
+      label: "Classic",
+      outline: false,
+      lines: [
+        { color: "#94c74e", width: WIDTHS[0], opacity: 0.9, ink: DARK_INK },
+        { color: "#7bb03f", width: WIDTHS[1], opacity: 0.72, ink: DARK_INK },
+        { color: "#649433", width: WIDTHS[2], opacity: 0.58, ink: DARK_INK },
+        { color: "#527a29", width: WIDTHS[3], opacity: 0.48, ink: DARK_INK },
+        { color: "#446620", width: WIDTHS[4], opacity: 0.4, ink: DARK_INK },
+      ],
+    },
+    high: {
+      label: "High contrast",
+      outline: true,
+      lines: [
+        { color: "#ffe600", width: WIDTHS[0], opacity: 0.96, ink: DARK_INK },
+        { color: "#00e5ff", width: WIDTHS[1], opacity: 0.94, ink: DARK_INK },
+        { color: "#ff4fd8", width: WIDTHS[2], opacity: 0.92, ink: DARK_INK },
+        { color: "#ffffff", width: WIDTHS[3], opacity: 0.9, ink: DARK_INK },
+        { color: "#ff8a00", width: WIDTHS[4], opacity: 0.9, ink: DARK_INK },
+      ],
+    },
+    cb: {
+      label: "Color-blind safe",
+      outline: true,
+      lines: [
+        { color: "#e69f00", width: WIDTHS[0], opacity: 0.96, ink: DARK_INK },
+        { color: "#56b4e9", width: WIDTHS[1], opacity: 0.94, ink: DARK_INK },
+        { color: "#cc79a7", width: WIDTHS[2], opacity: 0.92, ink: DARK_INK },
+        { color: "#f0e442", width: WIDTHS[3], opacity: 0.9, ink: DARK_INK },
+        { color: "#0072b2", width: WIDTHS[4], opacity: 0.9, ink: LIGHT_INK },
+      ],
+    },
+  };
+  const OUTLINE_COLOR = "#14110c";
+
+  function activePalette() {
+    return PALETTES[config.palette] || PALETTES.classic;
+  }
+
+  function lineStyle(rank) {
+    const lines = activePalette().lines;
+    return lines[rank - 1] || lines[lines.length - 1];
+  }
 
   function drawArrow(svg, uci, black, rank) {
-    const style = LINE_STYLES[rank - 1] || LINE_STYLES[LINE_STYLES.length - 1];
+    const palette = activePalette();
+    const style = lineStyle(rank);
     const from = squareIndex(uci.slice(0, 2), black);
     const to = squareIndex(uci.slice(2, 4), black);
     const fx = from.x + 0.5;
@@ -269,8 +321,22 @@
     const px = -uy;
     const py = ux;
 
+    const shaftPath = `M ${fx} ${fy} L ${ex} ${ey}`;
+
+    // Dark halo under the arrow so it reads on any board theme.
+    if (palette.outline) {
+      const halo = document.createElementNS(NS, "path");
+      halo.setAttribute("d", shaftPath);
+      halo.setAttribute("stroke", OUTLINE_COLOR);
+      halo.setAttribute("stroke-width", String(style.width + 0.05));
+      halo.setAttribute("stroke-linecap", "round");
+      halo.setAttribute("fill", "none");
+      halo.setAttribute("opacity", String(Math.min(0.85, style.opacity)));
+      svg.append(halo);
+    }
+
     const shaft = document.createElementNS(NS, "path");
-    shaft.setAttribute("d", `M ${fx} ${fy} L ${ex} ${ey}`);
+    shaft.setAttribute("d", shaftPath);
     shaft.setAttribute("stroke", style.color);
     shaft.setAttribute("stroke-width", String(style.width));
     shaft.setAttribute("stroke-linecap", "round");
@@ -284,6 +350,11 @@
     );
     tip.setAttribute("fill", style.color);
     tip.setAttribute("opacity", String(style.opacity));
+    if (palette.outline) {
+      tip.setAttribute("stroke", OUTLINE_COLOR);
+      tip.setAttribute("stroke-width", "0.03");
+      tip.setAttribute("stroke-linejoin", "round");
+    }
 
     svg.append(shaft, tip);
 
@@ -297,8 +368,8 @@
     disc.setAttribute("cy", String(by));
     disc.setAttribute("r", String(radius));
     disc.setAttribute("fill", style.color);
-    disc.setAttribute("stroke", "#14110c");
-    disc.setAttribute("stroke-width", "0.02");
+    disc.setAttribute("stroke", OUTLINE_COLOR);
+    disc.setAttribute("stroke-width", palette.outline ? "0.035" : "0.02");
     disc.setAttribute("opacity", "0.95");
 
     const num = document.createElementNS(NS, "text");
@@ -309,7 +380,7 @@
     num.setAttribute("font-family", "Instrument Sans, system-ui, sans-serif");
     num.setAttribute("font-size", String(radius * 1.15));
     num.setAttribute("font-weight", "700");
-    num.setAttribute("fill", "#14110c");
+    num.setAttribute("fill", style.ink || DARK_INK);
     num.textContent = String(rank);
 
     svg.append(disc, num);
@@ -367,6 +438,7 @@
   }
 
   function clearSvg() {
+    lastData = null;
     const board = findBoard();
     hideOdds();
     if (!board) return;
@@ -641,6 +713,9 @@
   function draw(data) {
     const board = findBoard();
     if (!board) return false;
+    // Remember what is on the board so a palette change can repaint it
+    // without waiting for a new analysis.
+    lastData = data || null;
     const svg = ensureSvg(board.parentElement);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     if (!data) {
@@ -670,8 +745,7 @@
     }
     shown.forEach((line, index) => {
       const rank = line.rank || index + 1;
-      const style = LINE_STYLES[rank - 1] || LINE_STYLES[LINE_STYLES.length - 1];
-      drawChip(svg, line, "ok", rank, style.color);
+      drawChip(svg, line, "ok", rank, lineStyle(rank).color);
     });
     return true;
   }
@@ -1005,6 +1079,12 @@
     }
     movesRow.append(movesSeg);
 
+    const paletteSelect = make("select");
+    paletteSelect.id = "kibitz-palette";
+    for (const [id, palette] of Object.entries(PALETTES)) {
+      paletteSelect.append(makeOption(id, palette.label));
+    }
+
     const engineSelect = make("select");
     engineSelect.id = "kibitz-engine";
     engineSelect.append(makeOption("lite", "SF Lite"), makeOption("full", "SF Full"));
@@ -1064,6 +1144,7 @@
       odds,
       makeRow("Hints", "kibitz-pause", pauseButton),
       movesRow,
+      makeRow("Arrow colors", "kibitz-palette", paletteSelect),
       makeRow("Engine", "kibitz-engine", engineSelect),
       maia3Row,
       makeRow("Opponent hints", "kibitz-opp", opponentInput),
@@ -1101,6 +1182,10 @@
     panel.querySelector(".kibitz-seg").addEventListener("click", (event) => {
       const target = event.target.closest("button[data-n]");
       if (target) applyConfig({ multiPv: Number(target.dataset.n) });
+    });
+    panel.querySelector("#kibitz-palette").addEventListener("change", (event) => {
+      const palette = event.target.value;
+      if (PALETTES[palette]) applyConfig({ palette });
     });
     panel.querySelector("#kibitz-opp").addEventListener("change", (event) => {
       applyConfig({ showOpponent: event.target.checked });
@@ -1148,6 +1233,8 @@
   function applyConfig(next) {
     configure(next);
     globalThis.__kibitzCoach?.configure(next);
+    // Repaint the arrows already on the board so a palette change shows at once.
+    if ("palette" in next && lastData) draw(lastData);
     globalThis.__kibitzDriver?.refresh?.();
   }
 
@@ -1165,6 +1252,8 @@
     for (const button of panel.querySelectorAll(".kibitz-seg button")) {
       button.classList.toggle("on", Number(button.dataset.n) === config.multiPv);
     }
+    const paletteSelect = panel.querySelector("#kibitz-palette");
+    if (paletteSelect) paletteSelect.value = PALETTES[config.palette] ? config.palette : "classic";
     panel.querySelector("#kibitz-opp").checked = Boolean(config.showOpponent);
     const colorSelect = panel.querySelector("#kibitz-color");
     colorSelect.value = config.myColor;
@@ -1294,6 +1383,7 @@
     refreshPanel: syncPanel,
     lowTime,
     setLowTime,
+    palettes: PALETTES,
     myTurn: (turn) => {
       const board = findBoard();
       if (!board) return true;
@@ -1338,6 +1428,7 @@
     if (!remote || typeof remote !== "object") return;
     const next = { ...config, ...remote };
     if (JSON.stringify(next) === JSON.stringify(config)) return;
+    const paletteChanged = next.palette !== config.palette;
     config = next;
     try {
       localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
@@ -1347,6 +1438,8 @@
     syncPanel();
     const board = findBoard();
     if (board?.parentElement) applyUiPosition(board.parentElement);
+    // Another tab changed the palette: repaint the arrows already shown.
+    if (paletteChanged && lastData) draw(lastData);
     globalThis.__kibitzDriver?.refresh?.();
   }
 
