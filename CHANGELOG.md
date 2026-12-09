@@ -14,6 +14,9 @@ All notable changes to Kibitz are documented here. The project follows
   move.
 - Win odds use the configured depth on the opponent's turn even when Opponent
   hints is off, so toggling the arrows no longer changes the prediction.
+- Show the quick win-odds estimate immediately on the opponent's turn, then
+  settle at the configured depth, instead of leaving the panel blank until
+  the full-depth search returns.
 - Clear the previous side's arrows immediately when it becomes a side whose
   hints are hidden, instead of waiting for the odds search to return.
 
