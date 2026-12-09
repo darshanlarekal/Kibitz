@@ -1,5 +1,5 @@
 (() => {
-  const DEFAULTS = { engine: "lite", multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1 };
+  const DEFAULTS = { engine: "lite", multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
   const MAIA_RATINGS = [1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900];
   const ENGINE_LABEL = {
     lite: "Stockfish Lite",

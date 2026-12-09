@@ -9,7 +9,7 @@
 
   globalThis.__kibitzOverlay?.destroy();
 
-  const defaults = { multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1 };
+  const defaults = { multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
   let config = { ...defaults };
   let storageListener = null;
   let uiHidden = false;
@@ -738,6 +738,8 @@
         text-decoration:none; cursor:pointer; }
       .kibitz-btn:hover { border-color:#d9a84e; color:#d9a84e; }
       .kibitz-btn:disabled { opacity:.45; cursor:not-allowed; }
+      .kibitz-pause-btn { min-width:64px; }
+      .kibitz-pause-btn.paused { border-color:#d9a84e; background:rgba(217,168,78,.16); color:#d9a84e; }
       .kibitz-build { font:500 10px/1.2 system-ui, sans-serif; color:#a89c86; text-align:right; letter-spacing:.02em; }
       .kibitz-clock-note { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#d9a84e; }
       .kibitz-clock-note[hidden] { display:none; }
@@ -811,10 +813,15 @@
     applyUiState(findBoard()?.parentElement);
   }
 
+  function togglePaused() {
+    applyConfig({ paused: !config.paused });
+  }
+
   function isTypingTarget(node) {
     return (
       node instanceof Element &&
-      Boolean(node.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']"))
+      (Boolean(node.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) ||
+        Boolean(node.isContentEditable))
     );
   }
 
@@ -834,6 +841,9 @@
     } else if (key === "p") {
       event.preventDefault();
       togglePanel();
+    } else if (key === "x") {
+      event.preventDefault();
+      togglePaused();
     } else if (key === "r") {
       if (String(config.engine || "").startsWith("maia3") && (Number(config.maia3Temp) || 0) > 0) {
         event.preventDefault();
@@ -940,7 +950,7 @@
     button.className = "kibitz-toggle";
     button.type = "button";
     button.textContent = "K";
-    button.title = "Kibitz coach settings (drag to move; H hide, A arrows, P panel, R re-sample)";
+    button.title = "Kibitz coach settings (drag to move; H hide, A arrows, P panel, X pause, R re-sample)";
     button.setAttribute("aria-label", "Kibitz coach settings");
     button.setAttribute("aria-expanded", "false");
 
@@ -1031,9 +1041,13 @@
     const depthSelect = make("select");
     depthSelect.id = "kibitz-depth";
 
+    const pauseButton = make("button", "kibitz-btn kibitz-pause-btn", "Active");
+    pauseButton.type = "button";
+    pauseButton.id = "kibitz-pause";
+
     const clockNote = make("p", "kibitz-clock-note");
     clockNote.hidden = true;
-    const keysNote = make("div", "kibitz-keys", "H hide · A arrows · P panel · R re-sample");
+    const keysNote = make("div", "kibitz-keys", "H hide · A arrows · P panel · X pause · R re-sample");
 
     const actions = make("div", "kibitz-actions");
     const copyFenButton = make("button", "kibitz-btn", "Copy FEN");
@@ -1048,6 +1062,7 @@
 
     panel.append(
       odds,
+      makeRow("Hints", "kibitz-pause", pauseButton),
       movesRow,
       makeRow("Engine", "kibitz-engine", engineSelect),
       maia3Row,
@@ -1079,6 +1094,9 @@
         return;
       }
       togglePanel(container);
+    });
+    panel.querySelector("#kibitz-pause").addEventListener("click", () => {
+      togglePaused();
     });
     panel.querySelector(".kibitz-seg").addEventListener("click", (event) => {
       const target = event.target.closest("button[data-n]");
@@ -1136,6 +1154,14 @@
   function syncPanel() {
     const panel = document.querySelector(".kibitz-panel");
     if (!panel) return;
+    const pauseBtn = panel.querySelector("#kibitz-pause");
+    if (pauseBtn) {
+      const paused = Boolean(config.paused);
+      pauseBtn.textContent = paused ? "Paused" : "Active";
+      pauseBtn.classList.toggle("paused", paused);
+      pauseBtn.setAttribute("aria-pressed", String(paused));
+      pauseBtn.title = paused ? "Resume hint requests (X)" : "Pause hint requests (X)";
+    }
     for (const button of panel.querySelectorAll(".kibitz-seg button")) {
       button.classList.toggle("on", Number(button.dataset.n) === config.multiPv);
     }

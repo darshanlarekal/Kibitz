@@ -158,6 +158,22 @@
     return lastFen && JSON.stringify(resolved.query) === lastFenKey ? lastFen : null;
   }
 
+  function pause(overlay) {
+    seq++;
+    clearTimeout(timer);
+    clearTimeout(retryTimer);
+    clearTimeout(errorTimer);
+    lastDrawn = null;
+    lastKey = "";
+    try {
+      globalThis.__kibitzAbort?.(CLIENT);
+    } catch {
+      // background unavailable
+    }
+    overlay?.clear?.();
+    return status("paused");
+  }
+
   async function tick() {
     if (destroyed) return;
     const overlay = globalThis.__kibitzOverlay;
@@ -165,6 +181,7 @@
     if (document.hidden) return status("hidden");
 
     const config = overlay.config;
+    if (config.paused) return pause(overlay);
     const resolved = resolveQuery();
     if (!resolved) {
       seq++;
@@ -354,7 +371,7 @@
         overlay.refreshPanel?.();
         status(`drawn:${full.lines?.length ?? 1}`);
       } catch (error) {
-        if (destroyed) return;
+        if (destroyed || id !== seq) return;
         // keep the quick arrows rather than clearing them
         status(`deep-failed:${String(error?.name || error).slice(0, 40)}`);
       }
@@ -362,12 +379,14 @@
   }
 
   function schedule() {
+    if (globalThis.__kibitzOverlay?.config?.paused) return;
     clearTimeout(timer);
     clearTimeout(retryTimer);
     timer = setTimeout(tick, 150);
   }
 
   function retry() {
+    if (globalThis.__kibitzOverlay?.config?.paused) return;
     clearTimeout(retryTimer);
     retryTimer = setTimeout(tick, 300);
   }
@@ -388,7 +407,7 @@
   const pollTimer = setInterval(() => {
     if (destroyed || document.hidden) return;
     const overlay = globalThis.__kibitzOverlay;
-    if (!overlay) return;
+    if (!overlay || overlay.config?.paused) return;
     if (lastDrawn && overlay.isEmpty?.()) {
       // Let tick decide: it repaints only if the shown position still
       // matches, otherwise it fetches the new one. Never paint old arrows
@@ -439,6 +458,11 @@
     currentFen,
     refresh: () => {
       if (destroyed) return;
+      const overlay = globalThis.__kibitzOverlay;
+      if (overlay?.config?.paused) {
+        pause(overlay);
+        return;
+      }
       lastKey = "";
       schedule();
     },

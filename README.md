@@ -64,7 +64,7 @@
   sent only to your local engine.
 - Chromium 103+ and Firefox 140+ from the same extension code; the 0.9.2
   Firefox package is signed.
-- Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `R` re-sample.
+- Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `X` pause, `R` re-sample.
 - Low-time Stockfish fallback: depth 8 under 20 seconds, one move under 10.
 
 ---
@@ -283,12 +283,14 @@ controls.
 - Maia 3 Temperature and Top P: toolbar popup only. The K panel shows the
   rating but not the sampling controls.
 - Copy FEN and Open analysis: K panel and toolbar popup.
+- Hints (Active / Paused): K panel toggle to pause or resume hint requests.
 
 Keyboard shortcuts:
 
 - `H` hides or shows the whole overlay.
 - `A` toggles the arrows while leaving the K button and panel.
 - `P` opens or closes the K panel.
+- `X` pauses or resumes hint requests (clears existing arrows and stops new requests until resumed).
 - `R` re-samples Maia 3 when temperature is above 0.
 
 Shortcuts are ignored while typing in an input, textarea, select, or
