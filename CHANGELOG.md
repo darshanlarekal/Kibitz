@@ -19,6 +19,9 @@ All notable changes to Kibitz are documented here. The project follows
   the full-depth search returns.
 - Clear the previous side's arrows immediately when it becomes a side whose
   hints are hidden, instead of waiting for the odds search to return.
+- Analysis and review boards use the board's last move for the side to move;
+  a stale clock no longer makes the overlay analyze the wrong side after
+  navigating back through the move list.
 
 ## [0.9.2] - 2026-12-08
 
