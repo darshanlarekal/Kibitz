@@ -465,6 +465,16 @@ The extension could not reach `127.0.0.1:4173`. Make sure the server is
 running. Chromium may also ask for local network access; Firefox routes this
 request through the extension background.
 
+Other error chips:
+
+| Chip | What it means | First fix to try |
+| --- | --- | --- |
+| `coach error` | `/api/hint` returned an HTTP error (such as `500` engine failure or `503` busy). | Restart the server (`npm start`) and run [`./scripts/setup.sh --verify`](#setup-script). |
+| `engine timed out` | The engine did not answer before the request timeout (30 s for Stockfish/Maia 1, 60 s for Maia 3). | Lower Depth or MultiPV (Top moves) for Stockfish, or wait for the engine warmup after switching to Maia. |
+| `server busy` | The local search queue is full (HTTP `503` from `/api/hint`, which the overlay also surfaces as `coach error`). | Wait for the engine warmup or in-flight searches to finish; restart the server if it stays stuck. |
+| `position unsupported` | The board could not be read as a legal standard position (or `/api/hint` rejected it as invalid). | Confirm standard chess (variants like Chess960, Horde, and Crazyhouse are unsupported) and refresh if the board was mid-load. |
+| `engine not installed` | The selected engine's files are missing, or it crashed repeatedly and was disabled. | Run [`./scripts/setup.sh --verify`](#setup-script) to check engine files, or switch to Stockfish Lite. |
+
 Port 4173 is busy:
 
 Another program owns the port. Find it with `ss -ltnp | grep 4173`. The
