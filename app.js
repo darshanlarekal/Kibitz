@@ -4,19 +4,12 @@ import { Markers, MARKER_TYPE } from "cm-chessboard/markers";
 import { Arrows, ARROW_TYPE } from "cm-chessboard/arrows";
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from "cm-chessboard/promotion";
 import { Engine } from "./engine.js";
+import { QUALITY, studyPgn } from "./study.js";
 import { playableFen } from "./hint.js";
 
 const $ = (id) => document.getElementById(id);
 
 const ENGINE_URL = "/node_modules/stockfish/bin/stockfish-19-lite-single.js";
-
-const QUALITY = {
-  best: { label: "Best", glyph: "!", tone: "best" },
-  good: { label: "Good", glyph: "✓", tone: "good" },
-  inaccuracy: { label: "Inaccuracy", glyph: "?!", tone: "inaccuracy" },
-  mistake: { label: "Mistake", glyph: "?", tone: "mistake" },
-  blunder: { label: "Blunder", glyph: "??", tone: "blunder" },
-};
 
 const chess = new Chess();
 const engine = new Engine(ENGINE_URL);
@@ -347,7 +340,7 @@ function render() {
     $("eval-text").textContent = evalText(entry);
   }
 
-  $("undo").disabled = state.log.length === 0;
+  $("undo").disabled = $("save-pgn").disabled = state.log.length === 0;
 
   renderHint(entry, gameOver);
   renderFeedback();
@@ -497,6 +490,16 @@ function gameOverNote() {
 $("new-game").addEventListener("click", newGame);
 $("undo").addEventListener("click", undo);
 $("flip").addEventListener("click", flip);
+
+$("save-pgn").addEventListener("click", () => {
+  const pgn = studyPgn(chess.getHeaders().FEN, state.log);
+  const url = URL.createObjectURL(new Blob([pgn], { type: "application/x-chess-pgn" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "kibitz-study.pgn";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+});
 
 $("hints-toggle").addEventListener("change", (event) => {
   state.hints = event.target.checked;
