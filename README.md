@@ -71,18 +71,18 @@
 
 ## Install a release
 
-Download a release from
-[GitHub Releases](https://github.com/darshanlarekal/Kibitz/releases) and read
-its notes.
+[0.9.2](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2) is the
+current public release. [0.10.0](docs/releases/0.10.0.md) is a draft pending
+Firefox signing. For a development build, use [manual setup](#manual-setup).
 
 1. Set up the server with the [quick start](#quick-start) or
    [manual setup](#manual-setup).
 2. Chromium: extract `kibitz-chromium-<version>.zip`, open
    `chrome://extensions`, turn on Developer mode, and load the folder.
-3. Firefox 140+: download `kibitz-firefox-0.9.2.xpi` from the latest release
-   and open it with Firefox, or use `about:addons` and choose gear →
-   Install Add-on From File. It stays after Firefox restarts. Older preview
-   builds remain in the 0.9.0 and 0.9.1 releases.
+3. Firefox 140+: download the signed `kibitz-firefox-0.9.2.xpi` from the
+   [0.9.2 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2)
+   and open it with Firefox, or choose **Install Add-on From File** in
+   `about:addons`. It stays installed after Firefox restarts.
 4. Open lichess or chess.com and refresh the page.
 
 Release files are listed in `SHA256SUMS.txt`; verify them with
@@ -234,9 +234,8 @@ The standalone coach board is at http://localhost:4173 after `npm start`.
 
 ### Signing the Firefox build
 
-0.9.2 is already signed and published as `kibitz-firefox-0.9.2.xpi`, so this
-step is only needed for a newer version. Newer versions follow the same flow
-and are published after AMO signs them.
+The 0.10.0 release stays in draft until Mozilla signs the Firefox XPI.
+Signing is a maintainer step, not part of installing a local build.
 
 Create an AMO API key and secret in the
 [Firefox developer hub](https://addons.mozilla.org/developers/addons), then
@@ -251,8 +250,10 @@ npm run sign:firefox
 The script builds both packages and submits the Firefox folder to AMO as an
 unlisted add-on. It replaces `dist/kibitz-firefox-<version>.xpi` only after
 successful signing and writes checksums for the Chromium ZIP and signed XPI.
-Before uploading them, run `npm run verify:release -- --signed`. For an
-unsigned build, use `npm run checksums` and `npm run verify:release` instead.
+Run `npm run verify:release -- --signed` and upload the Chromium ZIP, signed
+XPI and `SHA256SUMS.txt` from that same build, replacing any staged ZIP.
+For local unsigned builds only, use `npm run checksums` and
+`npm run verify:release` instead.
 The API secret is read from the environment and never written to the repo.
 
 ---
@@ -685,10 +686,10 @@ not the system compiler, PyTorch or all transitive Python packages.
 
 ## Roadmap
 
-- `0.10.0`: optional LLM coaching with memory and study guides.
-- Signed Firefox XPI: 0.9.2 is published; sign each newer release after AMO
-  review.
-- Later: move verdicts, threat hints, and one-line move reasons.
+- `0.10.0`: study navigation, annotated PGN export, overlay controls and
+  engine recovery. Firefox signing is pending.
+- Later: threat hints, one-line move reasons and optional LLM coaching
+  with memory and study guides.
 
 LLM coaching is not available yet. It will be opt-in and will not run during
 a live game.
@@ -705,9 +706,9 @@ Read [PRIVACY.md](PRIVACY.md) for the full policy.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the release history and
-[the 0.9.2 release notes](docs/releases/0.9.2.md) for install and known
-limitations.
+See [CHANGELOG.md](CHANGELOG.md) for the release history,
+[the 0.9.2 release notes](docs/releases/0.9.2.md) for the current downloads,
+and [the 0.10.0 draft](docs/releases/0.10.0.md) for upcoming changes.
 
 ---
 
