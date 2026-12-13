@@ -43,8 +43,9 @@
       </div>
       <div class="board-controls">
         <button id="new-game" class="btn btn-primary">New game</button>
-        <button id="undo" class="btn" disabled>Undo</button>
         <button id="flip" class="btn">Flip board</button>
+        <button id="undo" class="btn" disabled>Undo</button>
+        <button id="redo" class="btn" disabled>Redo</button>
       </div>
     </section>
 
@@ -75,7 +76,8 @@
           <button class="btn" id="save-pgn" type="button" disabled
                   title="Download the moves and completed coach feedback">Save PGN</button>
         </div>
-        <ol class="moves" id="moves"></ol>
+        <ol class="moves" id="moves" aria-label="Move history"></ol>
+        <p class="review-note" id="review-note" hidden>Playing a different move replaces later moves. Save PGN stops at this position.</p>
         <p class="empty" id="moves-empty">No moves yet. The board is yours.</p>
       </div>
 
