@@ -275,7 +275,7 @@ function setStatus(status) {
     thinking: "Reading the position…",
     ready: `Stockfish 19 · depth ${state.depth}`,
     finished: "Game over",
-    error: "Engine failed to load",
+    error: "Stockfish unavailable",
   };
   $("status-text").textContent = texts[status];
 }
@@ -322,6 +322,13 @@ function renderHint(entry, gameOver) {
     card.innerHTML = `
       <div class="hint-top"><span>Best for ${side}</span></div>
       <p class="hint-note quiet">Hints are hidden. Flip the switch to see the engine's pick.</p>`;
+    return;
+  }
+
+  if (state.status === "error") {
+    card.innerHTML = `
+      <div class="hint-top"><span>Analysis unavailable</span></div>
+      <p class="hint-note">Stockfish stopped. Reload the page to restart it.</p>`;
     return;
   }
 
