@@ -25,7 +25,7 @@ function readBoard(params) {
   return matches ? replay : fallback;
 }
 
-function playableFen(fen) {
+export function playableFen(fen) {
   const [placement, turn] = fen.split(" ");
   const pawns = { w: 0, b: 0 };
   const pieces = { w: 0, b: 0 };

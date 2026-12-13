@@ -632,7 +632,7 @@ const ALLOWED_ORIGINS = new Set([
   `http://localhost:${port}`,
   `http://127.0.0.1:${port}`,
 ]);
-const STATIC_FILES = new Set(["/index.html", "/app.js", "/engine.js", "/coach.js", "/styles.css"]);
+const STATIC_FILES = new Set(["/index.html", "/app.js", "/engine.js", "/hint.js", "/coach.js", "/styles.css"]);
 const STATIC_PREFIXES = [
   "/assets/",
   "/extension/",
