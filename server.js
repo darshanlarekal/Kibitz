@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { formatHint, hintPosition } from "./hint.js";
+import { checkpointPath, checkpoints as MAIA3_MODELS } from "./scripts/engine-pins.js";
 
 const require = createRequire(import.meta.url);
 const initStockfish = require("stockfish");
@@ -26,11 +27,6 @@ const LC0_PATH = process.env.KIBITZ_LC0 || path.join(root, "engines", "lc0", "bu
 const LC0_LIBS = process.env.KIBITZ_LC0_LIBS || path.join(root, "engines", "deps", "usr", "lib");
 const LC0_LIB = path.join(LC0_LIBS, "libopenblas.so.0");
 
-const MAIA3_MODELS = {
-  "maia3-5m": "maia3-5m",
-  "maia3-23m": "maia3-23m",
-  "maia3-79m": "maia3-79m",
-};
 const MAIA3_PYTHON = process.env.KIBITZ_MAIA3_PYTHON || path.join(root, "engines", "maia3-venv", "bin", "python");
 const MAIA3_HF_HOME = process.env.KIBITZ_MAIA3_HF || path.join(root, "engines", "maia3-hf");
 const MAIA3_READY = process.env.KIBITZ_MAIA3_READY || path.join(root, "engines", "maia3.ready");
@@ -69,7 +65,7 @@ function engineAvailable(kind) {
     return existsSync(LC0_PATH) && existsSync(LC0_LIB) && existsSync(MAIA_WEIGHTS[kind]);
   }
   if (isMaia3(kind)) {
-    return existsSync(MAIA3_PYTHON) && existsSync(MAIA3_READY);
+    return existsSync(MAIA3_PYTHON) && existsSync(MAIA3_READY) && existsSync(checkpointPath(MAIA3_HF_HOME, kind));
   }
   if (isStockfish(kind)) {
     try {
@@ -191,7 +187,10 @@ function startEngine() {
       "-m",
       "maia3.uci",
       "--model",
-      MAIA3_MODELS[engineKind],
+      engineKind,
+      "--checkpoint",
+      checkpointPath(MAIA3_HF_HOME, engineKind),
+      "--local-files-only",
       "--device",
       "cpu",
       "--no-use-amp",

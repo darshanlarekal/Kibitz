@@ -405,6 +405,10 @@ setup_maia1() {
 
   count="$(find "$ENG/maia" -maxdepth 1 -type f -name 'maia-*.pb.gz' 2>/dev/null | wc -l | tr -d ' ')"
   if [ -x "$lc0" ] && [ -f "$openblas" ] && [ "${count:-0}" -ge 9 ]; then
+    node "$SCRIPT_DIR/engine-assets.mjs" maia1 || {
+      fail "Maia 1 verification failed. Check the files above before reinstalling."
+      return 1
+    }
     ok "Maia 1 already installed with 9 rating networks."
     return 0
   fi
@@ -416,7 +420,7 @@ setup_maia1() {
 
   local missing=()
   local cmd
-  for cmd in curl git meson ninja g++ bsdtar; do
+  for cmd in node curl git meson ninja g++ bsdtar; do
     have "$cmd" || missing+=("$cmd")
   done
   if [ "${#missing[@]}" -gt 0 ]; then
@@ -448,6 +452,7 @@ setup_maia1() {
     warn "Only ${count} of 9 Maia networks were found."
   else
     ok "Maia 1 ready: 9 networks."
+    node "$SCRIPT_DIR/engine-assets.mjs" versions maia1 || return 1
   fi
   if ! ldconfig -p 2>/dev/null | grep -q 'libgfortran.so.5'; then
     warn "libgfortran.so.5 was not found. lc0 may fail to start."
@@ -461,9 +466,15 @@ setup_maia3() {
   local py="$ENG/maia3-venv/bin/python"
   local marker="$ENG/maia3.ready"
 
-  if [ -x "$py" ] && [ -f "$marker" ] && "$py" -c 'import torch, maia3' >/dev/null 2>&1; then
-    ok "Maia 3 already installed."
-    return 0
+  if [ -x "$py" ] && [ -f "$marker" ]; then
+    node "$SCRIPT_DIR/engine-assets.mjs" maia3 || {
+      fail "Maia 3 verification failed. Check the files above before reinstalling."
+      return 1
+    }
+    if "$py" -c 'import torch, maia3' >/dev/null 2>&1; then
+      ok "Maia 3 already installed."
+      return 0
+    fi
   fi
 
   if ! have uv && ! have python3; then
@@ -494,6 +505,7 @@ setup_maia3() {
   local cache
   cache="$(du -sh "$ENG/maia3-hf" 2>/dev/null | awk '{ print $1 }')"
   ok "Maia 3 ready. Model cache: ${cache:-unknown}."
+  node "$SCRIPT_DIR/engine-assets.mjs" versions maia3 || return 1
   return 0
 }
 
@@ -621,17 +633,11 @@ doctor() {
   count="$(find "$ENG/maia" -maxdepth 1 -type f -name 'maia-*.pb.gz' 2>/dev/null | wc -l | tr -d ' ')"
   if [ -x "$ENG/lc0/build/release/lc0" ]; then
     ok "lc0 binary"
-    if [ -f "$ENG/deps/usr/lib/libopenblas.so.0" ]; then
-      ok "Local OpenBLAS"
+    if node "$SCRIPT_DIR/engine-assets.mjs" maia1; then
+      ok "Local OpenBLAS and 9 Maia networks verified"
     else
-      warn "Local OpenBLAS missing, lc0 cannot start"
-      warnings=$((warnings + 1))
-    fi
-    if [ "${count:-0}" -ge 9 ]; then
-      ok "9 Maia networks"
-    else
-      warn "${count:-0} of 9 Maia networks"
-      warnings=$((warnings + 1))
+      fail "Maia 1 verification failed"
+      problems=$((problems + 1))
     fi
     if ldconfig -p 2>/dev/null | grep -q 'libgfortran.so.5' || [ -e /usr/lib/libgfortran.so.5 ]; then
       ok "libgfortran"
@@ -650,7 +656,10 @@ doctor() {
   section "Maia 3"
   if [ -x "$ENG/maia3-venv/bin/python" ]; then
     ok "Python environment"
-    if "$ENG/maia3-venv/bin/python" -c 'import torch, maia3' >/dev/null 2>&1; then
+    if ! node "$SCRIPT_DIR/engine-assets.mjs" maia3; then
+      fail "Maia 3 verification failed"
+      problems=$((problems + 1))
+    elif "$ENG/maia3-venv/bin/python" -c 'import torch, maia3' >/dev/null 2>&1; then
       ok "torch and maia3 import"
     else
       warn "Python environment cannot import torch and maia3"
