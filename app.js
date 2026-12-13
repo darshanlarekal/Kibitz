@@ -30,7 +30,7 @@ const state = {
   status: "loading",
   everAnalyzed: false,
   pending: null, // the move waiting for the engine's verdict
-  log: [], // { san, color, quality, loss, bestSan }
+  log: [], // { number, san, color, quality, loss, bestSan }
   lastMove: null,
   fenError: null,
 };
@@ -108,10 +108,11 @@ board.enableMoveInput((event) => {
 function playMove(from, to, promotion) {
   if (chess.isGameOver()) return;
   const beforeFen = chess.fen();
+  const number = chess.moveNumber();
   const move = chess.move({ from, to, promotion });
   if (!move) return;
 
-  state.log.push({ san: move.san, color: move.color, quality: null, loss: null, bestSan: null });
+  state.log.push({ number, san: move.san, color: move.color, quality: null, loss: null, bestSan: null });
   state.pending = {
     index: state.log.length - 1,
     beforeFen,
@@ -379,11 +380,14 @@ function renderFeedback() {
 function renderMoves() {
   $("moves-empty").hidden = state.log.length > 0;
   const rows = [];
-  for (let i = 0; i < state.log.length; i += 2) {
-    rows.push(`<li>
-      <span class="move-num">${i / 2 + 1}.</span>
-      ${moveCell(state.log[i])}
-      ${state.log[i + 1] ? moveCell(state.log[i + 1]) : "<span></span>"}
+  for (let i = 0; i < state.log.length; i++) {
+    const first = state.log[i];
+    const white = first.color === "w" ? first : null;
+    const black = white ? state.log[++i] : first;
+    rows.push(`<li value="${first.number}">
+      <span class="move-num">${first.number}${white ? "." : "..."}</span>
+      ${white ? moveCell(white) : "<span></span>"}
+      ${black ? moveCell(black) : "<span></span>"}
     </li>`);
   }
   const list = $("moves");
