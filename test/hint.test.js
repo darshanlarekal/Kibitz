@@ -34,6 +34,16 @@ test("garbled or mismatched moves fall back to the observed board without invent
   assert.throws(() => hintPosition(input({ moves: "1. e4,2. d4" })));
 });
 
+test("a null move invalidates the full history even when the final layout and turn match", () => {
+  const boardFen = observedFen(replay(["e4"]));
+  for (const pass of ["--", "--?!"]) {
+    assert.throws(() => hintPosition(input({ moves: `e4,${pass}` })), /invalid position/);
+    const moves = `e4,${pass},${pass}`;
+    assert.equal(hintPosition(input({ moves, boardFen })).fen, boardFen);
+    assert.equal(hintPosition(input({ moves, fen: boardFen })).fen, boardFen);
+  }
+});
+
 test("a known FEN takes precedence over a replay with different castling rights", () => {
   const fen = observedFen(replay(["h3", "a6"]));
   assert.equal(hintPosition(input({ fen, moves: "h3,a6" })).fen, fen);

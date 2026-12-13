@@ -8,7 +8,10 @@ function readBoard(params) {
 
   const replay = new Chess();
   try {
-    for (const san of moves.split(",")) replay.move(san);
+    for (const san of moves.split(",")) {
+      // chess.js accepts a pass in analysis, but standard games cannot skip a turn.
+      if (replay.move(san).san === "--") throw new Error("invalid position");
+    }
   } catch (error) {
     if (reference) return new Chess(reference);
     throw error;

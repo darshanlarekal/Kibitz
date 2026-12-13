@@ -112,7 +112,9 @@
     if (!position.moves?.length) return reference;
     const game = new Chess();
     try {
-      for (const san of position.moves) game.move(san);
+      for (const san of position.moves) {
+        if (game.move(san).san === "--") throw new Error("invalid position");
+      }
     } catch (error) {
       if (reference) return reference;
       throw error;
@@ -187,6 +189,8 @@
     try {
       fen = fenOf(position);
     } catch {
+      overlay.clear();
+      lastFen = "";
       return;
     }
     if (fen === lastFen) return;
