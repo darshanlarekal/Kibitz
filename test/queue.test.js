@@ -1,19 +1,10 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { startTestServer } from "./fixtures/server.js";
 
 async function startServer(t) {
-  const child = spawn(process.execPath, ["--require", "./test/fixtures/queue-engine.cjs", "server.js"], {
-    cwd: new URL("../", import.meta.url),
-    env: { ...process.env, PORT: "0" },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  t.after(() => child.kill());
-  const [banner] = await once(child.stdout, "data", { signal: AbortSignal.timeout(5000) });
-  const port = /localhost:(\d+)/.exec(banner)[1];
-  const base = `http://127.0.0.1:${port}/api/`;
+  const base = await startTestServer(t);
 
   async function hint(client, seq, query, signal = AbortSignal.timeout(5000)) {
     const headers = { "x-kibitz-client": client };
