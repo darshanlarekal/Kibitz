@@ -105,6 +105,33 @@ board.enableMoveInput((event) => {
   return true;
 }, null);
 
+const moveInput = $("move");
+
+function clearMoveError() {
+  moveInput.removeAttribute("aria-invalid");
+  $("move-error").textContent = "";
+}
+
+moveInput.addEventListener("input", clearMoveError);
+$("move-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (chess.isGameOver() || board.isPromotionDialogShown()) return;
+  const text = moveInput.value.trim().replaceAll("0", "O");
+  const coordinate = text.toLowerCase();
+  const move = chess.moves({ verbose: true }).find(({ san, lan }) =>
+    lan === coordinate || san === text || san.replace(/[+#]$/, "") === text
+  );
+  if (!move) {
+    moveInput.setAttribute("aria-invalid", "true");
+    $("move-error").textContent = "Illegal move. Enter a legal move such as e4 or e2e4.";
+    moveInput.focus();
+    moveInput.select();
+    return;
+  }
+  playMove(move.from, move.to, move.promotion);
+  if (!moveInput.disabled) moveInput.focus();
+});
+
 /* Game flow */
 
 function playMove(from, to, promotion) {
@@ -124,7 +151,7 @@ function playMove(from, to, promotion) {
   };
   syncLastMove();
 
-  board.setPosition(chess.fen(), true);
+  syncBoard();
   render();
   analyzePosition();
 }
@@ -197,7 +224,7 @@ function undo() {
   state.log.pop();
   state.pending = null;
   syncLastMove();
-  board.setPosition(chess.fen(), true);
+  syncBoard();
   render();
   analyzePosition();
 }
@@ -208,7 +235,7 @@ function newGame() {
   state.pending = null;
   state.lastMove = null;
   state.fenError = null;
-  board.setPosition(chess.fen(), true);
+  syncBoard();
   board.setOrientation(COLOR.white);
   render();
   analyzePosition();
@@ -222,6 +249,25 @@ function syncLastMove() {
   const history = chess.history({ verbose: true });
   const last = history[history.length - 1];
   state.lastMove = last ? { from: last.from, to: last.to } : null;
+}
+
+function syncBoard() {
+  board.setPosition(chess.fen(), true);
+  moveInput.value = "";
+  clearMoveError();
+  describeBoard();
+}
+
+const pieceNames = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
+
+function describeBoard() {
+  const pieces = { w: [], b: [] };
+  for (const rank of chess.board()) {
+    for (const piece of rank) {
+      if (piece) pieces[piece.color].push(`${pieceNames[piece.type]} ${piece.square}`);
+    }
+  }
+  $("position-description").textContent = `White: ${pieces.w.join(", ")}. Black: ${pieces.b.join(", ")}.`;
 }
 
 /* Engine values */
@@ -288,9 +334,9 @@ function render() {
   const gameOver = chess.isGameOver();
 
   $("turn-dot").className = "turn-dot" + (gameOver ? " none" : chess.turn() === "b" ? " black" : "");
-  $("turn-label").textContent = gameOver
-    ? gameOverText()
-    : `${chess.turn() === "w" ? "White" : "Black"} to move`;
+  const turn = gameOver ? gameOverText() : `${chess.turn() === "w" ? "White" : "Black"} to move`;
+  if ($("turn-label").textContent !== turn) $("turn-label").textContent = turn;
+  moveInput.disabled = $("play").disabled = gameOver;
 
   if (gameOver) {
     const checkmate = chess.isCheckmate();
@@ -472,6 +518,10 @@ engine.onError = () => {
 
 /* Start */
 
+const boardImage = $("board").querySelector('svg[role="img"]');
+boardImage.setAttribute("aria-label", "Chess position");
+boardImage.setAttribute("aria-describedby", "turn-label position-description");
+describeBoard();
 render();
 analyzePosition();
 

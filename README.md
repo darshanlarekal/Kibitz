@@ -539,6 +539,11 @@ Open http://localhost:4173 after `npm start` for a local board with best-move
 arrows, move verdicts (Best, Good, Inaccuracy, Mistake, Blunder), an eval
 rail, and notation. It is separate from the browser extension.
 
+Drag a piece or type a move in the **Move** field and press Enter. Use
+algebraic notation (`Nf3`, `O-O`, `a8=Q`) or the starting and ending squares
+(`g1f3`, `e1g1`, `a7a8q`). Screen readers can read the turn and each piece's
+square from the board image.
+
 ---
 
 ## The no-install alternative

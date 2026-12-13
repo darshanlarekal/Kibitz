@@ -31,10 +31,11 @@
           <span class="eval-tick"></span>
         </div>
         <div id="board" class="board-container"></div>
+        <span id="position-description" hidden></span>
       </div>
       <div class="turn-line">
         <span class="turn-dot" id="turn-dot"></span>
-        <span id="turn-label">White to move</span>
+        <span id="turn-label" role="status">White to move</span>
         <span class="eval-text" id="eval-text">·</span>
       </div>
       <div class="board-controls">
@@ -55,6 +56,15 @@
 
       <div class="hint-card" id="hint-card" aria-live="polite"></div>
       <div class="feedback" id="feedback" aria-live="polite"></div>
+
+      <form id="move-form" class="move-form">
+        <label for="move">Move</label>
+        <input id="move" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="e4 or e2e4" aria-describedby="move-help move-error">
+        <span id="move-help" hidden>Enter a move such as e4, e2e4, or a7a8q for promotion.</span>
+        <button class="btn" id="play" type="submit">Play</button>
+        <span id="move-error" role="alert"></span>
+      </form>
 
       <div class="moves-block">
         <h3>Moves</h3>

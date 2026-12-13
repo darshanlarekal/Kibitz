@@ -458,6 +458,44 @@ input:focus-visible {
 
 /* Moves */
 
+.move-form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 10px;
+  align-items: center;
+}
+
+.move-form label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.move-form input {
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--parchment);
+  font: inherit;
+}
+
+.move-form input::placeholder {
+  color: var(--muted);
+}
+
+.move-form .btn {
+  min-height: 44px;
+}
+
+#move-error:not(:empty) {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  color: var(--mistake);
+  font-size: 0.9rem;
+}
+
 .moves-block h3 {
   margin: 0 0 8px;
   font-size: 0.78rem;
