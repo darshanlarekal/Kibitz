@@ -677,6 +677,9 @@
       .kibitz-build { font:500 10px/1.2 system-ui, sans-serif; color:#a89c86; text-align:right; letter-spacing:.02em; }
       .kibitz-clock-note { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#d9a84e; }
       .kibitz-clock-note[hidden] { display:none; }
+      .kibitz-engine-status { margin:0; font:500 11px/1.3 system-ui, sans-serif; color:#d9a84e; }
+      .kibitz-engine-status:empty { display:none; }
+      .kibitz-engine-status[data-kibitz-engine-state="ready"] { color:#b9ad98; }
       .kibitz-keys { font:500 9px/1.3 system-ui, sans-serif; color:#8a806d; letter-spacing:.01em; }
       .kibitz-ui-hidden > .kibitz-announcement,
       .kibitz-arrows-hidden > .kibitz-announcement,
@@ -763,6 +766,7 @@
   function toggleUiHidden() {
     uiHidden = !uiHidden;
     applyUiState(findBoard()?.parentElement);
+    globalThis.__kibitzDriver?.syncStatus();
   }
 
   function toggleArrows() {
@@ -992,6 +996,11 @@
     }
     movesRow.append(movesSeg);
 
+    const engineStatus = make("p", "kibitz-engine-status");
+    engineStatus.id = "kibitz-engine-status";
+    engineStatus.setAttribute("role", "status");
+    engineStatus.setAttribute("aria-atomic", "true");
+
     const engineSelect = make("select");
     engineSelect.id = "kibitz-engine";
     engineSelect.append(makeOption("lite", "SF Lite"), makeOption("full", "SF Full"));
@@ -1069,6 +1078,7 @@
       movesRow,
       touchActions,
       makeRow("Engine", "kibitz-engine", engineSelect),
+      engineStatus,
       maia3Row,
       makeRow("Opponent hints", "kibitz-opp", opponentInput),
       makeRow("Coach", "kibitz-color", colorSelect),
@@ -1220,6 +1230,7 @@
     }
     select.value = String(config.depth);
     void refreshEngineOptions();
+    globalThis.__kibitzDriver?.syncStatus();
   }
 
   function setLowTime(info) {
@@ -1343,6 +1354,7 @@
       document.removeEventListener("keydown", onKeyDown);
       document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement, .kibitz-eval-bar").forEach((el) => el.remove());
       document.getElementById(STYLE_ID)?.remove();
+      globalThis.__kibitzDriver?.syncStatus();
       delete globalThis.__kibitzOverlay;
     },
   };

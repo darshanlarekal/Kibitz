@@ -678,6 +678,9 @@
       .kibitz-build { font:500 10px/1.2 system-ui, sans-serif; color:#a89c86; text-align:right; letter-spacing:.02em; }
       .kibitz-clock-note { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#d9a84e; }
       .kibitz-clock-note[hidden] { display:none; }
+      .kibitz-engine-status { margin:0; font:500 11px/1.3 system-ui, sans-serif; color:#d9a84e; }
+      .kibitz-engine-status:empty { display:none; }
+      .kibitz-engine-status[data-kibitz-engine-state="ready"] { color:#b9ad98; }
       .kibitz-keys { font:500 9px/1.3 system-ui, sans-serif; color:#8a806d; letter-spacing:.01em; }
       .kibitz-ui-hidden > .kibitz-announcement,
       .kibitz-arrows-hidden > .kibitz-announcement,
@@ -764,6 +767,7 @@
   function toggleUiHidden() {
     uiHidden = !uiHidden;
     applyUiState(findBoard()?.parentElement);
+    globalThis.__kibitzDriver?.syncStatus();
   }
 
   function toggleArrows() {
@@ -993,6 +997,11 @@
     }
     movesRow.append(movesSeg);
 
+    const engineStatus = make("p", "kibitz-engine-status");
+    engineStatus.id = "kibitz-engine-status";
+    engineStatus.setAttribute("role", "status");
+    engineStatus.setAttribute("aria-atomic", "true");
+
     const engineSelect = make("select");
     engineSelect.id = "kibitz-engine";
     engineSelect.append(makeOption("lite", "SF Lite"), makeOption("full", "SF Full"));
@@ -1070,6 +1079,7 @@
       movesRow,
       touchActions,
       makeRow("Engine", "kibitz-engine", engineSelect),
+      engineStatus,
       maia3Row,
       makeRow("Opponent hints", "kibitz-opp", opponentInput),
       makeRow("Coach", "kibitz-color", colorSelect),
@@ -1221,6 +1231,7 @@
     }
     select.value = String(config.depth);
     void refreshEngineOptions();
+    globalThis.__kibitzDriver?.syncStatus();
   }
 
   function setLowTime(info) {
@@ -1344,6 +1355,7 @@
       document.removeEventListener("keydown", onKeyDown);
       document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement, .kibitz-eval-bar").forEach((el) => el.remove());
       document.getElementById(STYLE_ID)?.remove();
+      globalThis.__kibitzDriver?.syncStatus();
       delete globalThis.__kibitzOverlay;
     },
   };
@@ -1431,6 +1443,82 @@
     let feedbackTimer;
     let lineReady = false;
     let transient = false;
+
+    // The relay cancels the previous request for the same client. Never share
+    // a client between a health read and the hint search it describes.
+    const healthClient = `${CLIENT}-health`;
+    let healthWatch = null;
+    let healthTimer;
+    let healthPending = false;
+
+    function visibleStatus() {
+      if (destroyed || document.hidden) return null;
+      const panel = document.querySelector(".kibitz-panel");
+      if (!panel || panel.hidden || panel.closest(".kibitz-ui-hidden")) return null;
+      return panel.querySelector("#kibitz-engine-status");
+    }
+
+    function showStatus(row, state, text) {
+      if (row.textContent !== text) row.textContent = text;
+      if (row.dataset.kibitzEngineState !== state) row.dataset.kibitzEngineState = state;
+    }
+
+    function showHealth({ row, engine }, health) {
+      if (health?.service !== "kibitz" || typeof health.label !== "string" ||
+          typeof health.engine !== "string" || typeof health.ready !== "boolean" ||
+          typeof health.searching !== "boolean" || !Number.isSafeInteger(health.queued) || health.queued < 0) {
+        return showStatus(row, "offline", "Server offline");
+      }
+      const queue = ` · queue ${health.queued}`;
+      if (health.engine !== engine) {
+        // A paused board can select an engine without switching the server.
+        showStatus(row, "inactive", `Selected engine inactive${queue}`);
+      } else if (!health.ready) {
+        showStatus(row, "loading", `Loading ${health.label}…${queue}`);
+      } else if (health.searching) {
+        showStatus(row, "searching", `${health.label} searching${queue}`);
+      } else {
+        showStatus(row, "ready", `${health.label} ready${queue}`);
+      }
+    }
+
+    async function pollHealth() {
+      const watch = healthWatch;
+      if (!watch || watch.row !== visibleStatus()) return syncStatus();
+      healthPending = true;
+      let health;
+      try {
+        const response = await globalThis.__kibitzFetch("/api/health", { client: healthClient, timeout: 2500 });
+        if (response.ok) health = JSON.parse(response.body);
+      } catch {
+        // An unreachable server or non-JSON reply must replace the previous queue.
+      }
+      healthPending = false;
+      if (!healthWatch) return;
+      // Reopening or switching while a read was in flight needs one fresh read.
+      if (watch !== healthWatch) return pollHealth();
+      if (watch.row !== visibleStatus()) return syncStatus();
+      showHealth(watch, health);
+      healthTimer = setTimeout(pollHealth, 2000);
+    }
+
+    function stopStatus() {
+      if (!healthWatch) return;
+      healthWatch = null;
+      clearTimeout(healthTimer);
+      if (healthPending) globalThis.__kibitzAbort(healthClient);
+    }
+
+    function syncStatus() {
+      const row = visibleStatus();
+      if (!row) return stopStatus();
+      const engine = globalThis.__kibitzOverlay.config.engine || "lite";
+      if (healthWatch?.row === row && healthWatch.engine === engine) return;
+      stopStatus();
+      healthWatch = { row, engine };
+      showStatus(row, "checking", "Checking server…");
+      if (!healthPending) void pollHealth();
+    }
 
     function status(value, canCopy = false) {
       hintState = value.split(":", 1)[0];
@@ -1784,10 +1872,16 @@
       if (changed || !pending) schedule();
     }, 800);
     const onVisibility = () => {
+      syncStatus();
       if (!document.hidden) schedule();
     };
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", cancelPending);
+    const onPageHide = () => {
+      cancelPending();
+      stopStatus();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", syncStatus);
 
     const onMessage = (msg, _sender, sendResponse) => {
       if (msg?.type === "kibitz:getFen") {
@@ -1805,6 +1899,7 @@
       currentFen,
       currentLine,
       syncLineAction,
+      syncStatus,
       refresh({ resample = false } = {}) {
         const overlay = globalThis.__kibitzOverlay;
         announcedIn = null;
@@ -1825,8 +1920,10 @@
         copyLineButton?.remove();
         observer.disconnect();
         clearInterval(pollTimer);
+        stopStatus();
         document.removeEventListener("visibilitychange", onVisibility);
-        window.removeEventListener("pagehide", cancelPending);
+        window.removeEventListener("pagehide", onPageHide);
+        window.removeEventListener("pageshow", syncStatus);
         try {
           globalThis.chrome?.runtime?.onMessage?.removeListener(onMessage);
         } catch {
@@ -1836,6 +1933,7 @@
       },
     };
     syncLineAction(document.querySelector(".kibitz-panel #kibitz-copy-fen"));
+    syncStatus();
     schedule();
   };
 })();
