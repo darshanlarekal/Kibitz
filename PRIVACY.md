@@ -5,25 +5,28 @@ or remote Kibitz service.
 
 ## What stays on your machine
 
-- Board positions and move lists are read by the browser extension and sent
-  only to the local Kibitz server at `http://127.0.0.1:4173`.
+- For automatic hints, the browser extension sends board positions and move
+  lists only to the local Kibitz server on port `4173`.
 - The server passes positions to engines running on the same machine:
   Stockfish, lc0, or Maia 3.
 - Engine settings, depth, color, and panel position are stored in browser
   extension storage. The overlay also keeps a copy in the site's
   `localStorage` so it can load quickly. Kibitz does not sync these settings
   to a server.
-- Kibitz 0.9.0 does not store game history, build a player profile, or send
-  games to an AI provider.
+- Kibitz does not save a game archive, build a player profile, or send games
+  to an AI provider.
 
 ## Network requests
 
-- The extension talks only to `127.0.0.1` and `localhost` on port `4173`.
+- The extension requests hints from `127.0.0.1` or `localhost` on port `4173`.
 - **Copy FEN** writes the current position to your clipboard.
-- **Open analysis** opens `lichess.org` in a new tab when you click it.
+- **Open analysis** sends the current position (FEN) and board orientation
+  to `lichess.org` in the URL when you click it. The URL may also appear
+  in your browser history.
 - The setup scripts download engines and model weights from their upstream
   projects. Those requests are setup downloads, not telemetry.
-- The standalone coach board runs locally at `http://localhost:4173`.
+- The standalone board at `http://localhost:4173` runs Stockfish in your
+  browser. Its page requests typefaces from Google Fonts.
 
 ## Browser permissions
 
@@ -38,7 +41,6 @@ or remote Kibitz service.
 Optional LLM coaching is planned for a later release. If it ships, it will be
 off by default, require an explicit opt-in, use a local provider by default,
 and disclose exactly what leaves the machine before any request is made.
-Kibitz 0.9.0 does not include that feature.
 
 ## Contact
 

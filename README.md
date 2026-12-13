@@ -213,11 +213,11 @@ Firefox 140+ local build:
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Choose Load Temporary Add-on and select `dist/firefox/manifest.json`.
 
-The build writes `dist/kibitz-chromium-<version>.zip` and
-`dist/kibitz-firefox-<version>.zip`; the 0.9.1 release publishes the Firefox
-package as `kibitz-firefox-0.9.1-preview.zip`. Temporary Firefox add-ons
-disappear when Firefox restarts. The 0.9.2 release publishes the signed
-`kibitz-firefox-0.9.2.xpi` for normal installation.
+With `zip` installed, the build also writes `dist/kibitz-chromium-<version>.zip`
+and `dist/kibitz-firefox-<version>.zip`. The local Firefox build is unsigned
+and disappears on restart when loaded temporarily. For a persistent install,
+download `kibitz-firefox-0.9.2.xpi` from the
+[0.9.2 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2).
 
 After changing an overlay or driver, run `npm run build:ext` and
 `npm run build:packages`. Reload the extension and refresh the site.
@@ -444,7 +444,8 @@ does not suggest castling.
 - Hint responses are cached by the browser and the server.
 
 The server binds `127.0.0.1` only. Model downloads during setup come from
-GitHub and Hugging Face; game positions never leave the machine.
+GitHub and Hugging Face. Engine analysis runs locally. See [Privacy](#privacy)
+for what happens when you open a position on lichess.org.
 
 ---
 
@@ -619,22 +620,23 @@ run at any time:
   review.
 - Later: move verdicts, threat hints, and one-line move reasons.
 
-LLM coaching is not part of 0.9.1. It will be opt-in and will not run during
+LLM coaching is not available yet. It will be opt-in and will not run during
 a live game.
 
 ---
 
 ## Privacy
 
-Kibitz has no accounts, telemetry, analytics, or remote Kibitz service. Board
-positions are sent only to the local server at `127.0.0.1:4173` and are
-processed by engines on the same machine. Settings stay in browser storage.
+Kibitz has no accounts, telemetry, analytics, or remote Kibitz service. The
+extension sends positions to the local server on port `4173` for analysis.
+If you choose **Open analysis**, the position goes to lichess.org in the
+URL. Settings stay in browser storage.
 Read [PRIVACY.md](PRIVACY.md) for the full policy.
 
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for the release history and
-[the 0.9.1 release notes](docs/releases/0.9.1.md) for install and known
+[the 0.9.2 release notes](docs/releases/0.9.2.md) for install and known
 limitations.
 
 ---
