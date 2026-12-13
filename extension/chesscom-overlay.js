@@ -151,7 +151,7 @@
   function boardMutation(record) {
     const target = record.target;
     const element = target.nodeType === 1 ? target : target.parentElement;
-    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel")) return false;
+    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement")) return false;
     if (element?.closest?.("wc-chess-board, chess-board, .play-controller-moveList, .move-list")) return true;
     if (element === document.body) return true;
     for (const node of record.addedNodes || []) {
@@ -252,6 +252,7 @@
     svg.setAttribute("class", "kibitz-overlay");
     svg.setAttribute("viewBox", "0 0 8 8");
     svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
     svg.style.cssText =
       "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:10;overflow:visible";
     container.appendChild(svg);
@@ -632,6 +633,8 @@
         border:1px solid #463d2e; background:rgba(20,17,12,.96); display:flex; flex-direction:column; gap:10px;
         box-shadow:0 6px 20px rgba(0,0,0,.35); }
       .kibitz-panel[hidden] { display:none; }
+      .kibitz-panel :focus-visible { outline:2px solid #d9a84e; outline-offset:2px; }
+      .kibitz-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
       .kibitz-row { display:flex; align-items:center; justify-content:space-between; gap:10px;
         font:500 12px/1.3 "Instrument Sans", system-ui, sans-serif; color:#f1e8d5; }
       .kibitz-row[hidden] { display:none; }
@@ -667,6 +670,8 @@
       .kibitz-clock-note { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#d9a84e; }
       .kibitz-clock-note[hidden] { display:none; }
       .kibitz-keys { font:500 9px/1.3 system-ui, sans-serif; color:#8a806d; letter-spacing:.01em; }
+      .kibitz-ui-hidden > .kibitz-announcement,
+      .kibitz-arrows-hidden > .kibitz-announcement,
       .kibitz-ui-hidden > .kibitz-toggle,
       .kibitz-ui-hidden > .kibitz-panel,
       .kibitz-ui-hidden > svg.kibitz-overlay,
@@ -724,6 +729,8 @@
     button.setAttribute("aria-expanded", String(!panel.hidden));
     syncPanel();
     applyUiPosition(container);
+    const focus = panel.hidden ? button : panel.querySelector("#kibitz-pause");
+    focus.focus({ preventScroll: true });
   }
 
   function toggleUiHidden() {
@@ -752,9 +759,15 @@
     if (event.defaultPrevented || event.repeat || event.isComposing) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const active = document.activeElement;
-    if (isTypingTarget(event.target) || isTypingTarget(active)) return;
-    if (active?.closest?.("dialog[open], [role='dialog']")) return;
+    const dialog = active?.closest?.("dialog[open], [role='dialog']");
+    if (dialog && !dialog.classList.contains("kibitz-panel")) return;
     const key = String(event.key || "").toLowerCase();
+    if (dialog && key === "escape") {
+      event.preventDefault();
+      togglePanel(dialog.parentElement);
+      return;
+    }
+    if (isTypingTarget(event.target) || isTypingTarget(active)) return;
     if (key === "h") {
       event.preventDefault();
       toggleUiHidden();
@@ -875,6 +888,7 @@
     button.textContent = "K";
     button.title = "Kibitz coach settings (drag to move; H hide, A arrows, P panel, X pause, R re-sample)";
     button.setAttribute("aria-label", "Kibitz coach settings");
+    button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-expanded", "false");
 
     const make = (tag, className, text) => {
@@ -897,7 +911,14 @@
       return wrap;
     };
 
+    const announcement = make("div", "kibitz-announcement");
+    announcement.setAttribute("role", "status");
+    announcement.setAttribute("aria-live", "polite");
+    announcement.setAttribute("aria-atomic", "true");
+
     const panel = make("div", "kibitz-panel");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", "Kibitz coach settings");
     panel.hidden = true;
 
     const odds = make("div", "kibitz-odds");
@@ -1062,7 +1083,7 @@
     analysisLink.addEventListener("pointerdown", syncPositionActions);
     analysisLink.addEventListener("focus", syncPositionActions);
 
-    container.append(button, panel);
+    container.append(button, panel, announcement);
     applyUiPosition(container);
     applyUiState(container);
     syncPanel();
@@ -1243,7 +1264,7 @@
       boardEl = null;
       boardFenCache.revision = -1;
       document.removeEventListener("keydown", onKeyDown);
-      document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel").forEach((el) => el.remove());
+      document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement").forEach((el) => el.remove());
       document.getElementById(STYLE_ID)?.remove();
       delete globalThis.__kibitzOverlay;
     },

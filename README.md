@@ -293,12 +293,18 @@ Keyboard shortcuts:
 
 - `H` hides or shows the whole overlay.
 - `A` toggles the arrows while leaving the K button and panel.
-- `P` opens or closes the K panel.
+- `P` opens or closes the K panel. Focus moves to the Hints button.
+- `Escape` inside the panel closes it and returns focus to `K`.
 - `X` pauses or resumes hint requests (clears existing arrows and stops new requests until resumed).
 - `R` re-samples Maia 3 when temperature is above 0.
 
-Shortcuts are ignored while typing in an input, textarea, select, or
-contenteditable element, and when a modifier key is held.
+Letter shortcuts are ignored while typing in an input, textarea, select,
+or contenteditable element, and when a modifier key is held.
+
+Screen readers announce the recommended move and evaluation without moving
+focus. You also hear errors such as “engine timed out”. Opponent moves are
+announced only when Opponent hints is on. Hiding the arrows silences the
+announcements.
 
 Low-time behavior:
 
