@@ -272,7 +272,11 @@ temperature, or Top P takes effect on the next hint without a restart.
 ## Settings
 
 Open the toolbar popup for every setting, or the `K` button for the in-game
-controls.
+controls. While the panel is visible, it checks the local server every two
+seconds. The line under Engine shows whether the engine is loading, searching
+or ready, and how many searches are waiting. **Selected engine inactive**
+means the server is running a different engine, for example after changing
+the selection while hints are paused.
 
 - Top moves: 1 to 5.
 - Engine: Stockfish Lite or Full, a Maia 1 rating, or a Maia 3 model.
