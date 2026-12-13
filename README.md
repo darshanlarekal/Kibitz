@@ -549,6 +549,12 @@ algebraic notation (`Nf3`, `O-O`, `a8=Q`) or the starting and ending squares
 (`g1f3`, `e1g1`, `a7a8q`). Screen readers can read the turn and each piece's
 square from the board image.
 
+After playing a move, choose **Save PGN** beside **Moves** to download
+`kibitz-study.pgn`. The file includes the starting position, moves still on
+the board, result, and any verdicts and alternatives the coach has finished
+calculating. Wait for the last verdict if you want it in the file. Saving
+doesn't send the game anywhere.
+
 ---
 
 ## The no-install alternative

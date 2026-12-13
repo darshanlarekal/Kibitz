@@ -612,7 +612,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://www.chess.com",
   "https://chess.com",
 ]);
-const STATIC_FILES = new Set(["/index.html", "/app.js", "/engine.js", "/hint.js", "/coach.js", "/styles.css"]);
+const STATIC_FILES = new Set(["/index.html", "/app.js", "/engine.js", "/hint.js", "/study.js", "/coach.js", "/styles.css"]);
 const STATIC_PREFIXES = [
   "/assets/",
   "/extension/",

@@ -518,8 +518,20 @@ input:focus-visible {
   font-size: 0.9rem;
 }
 
-.moves-block h3 {
-  margin: 0 0 8px;
+.moves-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.moves-head .btn {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.moves-head h3 {
+  margin: 0;
   font-size: 0.78rem;
   font-weight: 500;
   color: var(--muted);
@@ -662,6 +674,10 @@ select {
 
   .board-controls .btn {
     flex: 1;
+    min-height: 44px;
+  }
+
+  .moves-head .btn {
     min-height: 44px;
   }
 
