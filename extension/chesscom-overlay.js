@@ -1201,6 +1201,7 @@
   document.addEventListener("keydown", onKeyDown);
 
   const api = {
+    build: BUILD,
     position,
     draw,
     clear: clearSvg,

@@ -16,6 +16,7 @@ const RUNTIME_FILES = [
   "popup.html",
   "popup.css",
   "popup.js",
+  "diagnostics.js",
 ];
 
 export async function readProject() {

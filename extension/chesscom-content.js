@@ -1202,6 +1202,7 @@
   document.addEventListener("keydown", onKeyDown);
 
   const api = {
+    build: BUILD,
     position,
     draw,
     clear: clearSvg,
@@ -1301,6 +1302,8 @@
     const CLIENT = crypto.randomUUID();
     let timer;
     let requestSeq = 0;
+    let hintState = "waiting";
+    let lastRequest = null;
     let generation = 0;
     let pending = false;
     let lastKey = "";
@@ -1320,6 +1323,7 @@
     let transient = false;
 
     function status(value, canCopy = false) {
+      hintState = value.split(":", 1)[0];
       document.querySelector("svg.kibitz-overlay")?.setAttribute("data-kibitz-status", value);
       transient = value === "transient";
       if (!transient) lineReady = canCopy;
@@ -1331,11 +1335,15 @@
       if (query.fen) params.set("fen", query.fen);
       if (query.boardFen) params.set("boardFen", query.boardFen);
       if (query.moves?.length) params.set("moves", query.moves.join(","));
+      // A superseded response must only update its own snapshot.
+      const request = { viaRelay: Boolean(globalThis.chrome?.runtime?.sendMessage), status: null, error: null };
+      lastRequest = request;
       const response = await globalThis.__kibitzFetch(`/api/hint?${params}`, {
         client: CLIENT,
         seq: ++requestSeq,
         timeout: engine.startsWith("maia3") ? 60000 : 30000,
       });
+      request.status = response.status;
       if (response.ok) return JSON.parse(response.body);
 
       let payload;
@@ -1579,6 +1587,9 @@
             status(`${quick ? "drawn-quick" : "drawn"}:${hint.lines?.length ?? 1}`, true);
           } catch (error) {
             if (stale()) return;
+            const timedOut = error.name === "TimeoutError" || error.name === "AbortError";
+            lastRequest.error = timedOut ? "timeout" : error.invalid ? "invalid-position"
+              : error.status ? "http" : error.name === "SyntaxError" ? "invalid-response" : "connection";
             if (!quick) return status(`deep-failed:${error.name}`);
             if (error.invalid) {
               if (key !== invalidKey) {
@@ -1594,7 +1605,6 @@
               }
               return status("invalid-position");
             }
-            const timedOut = error.name === "TimeoutError" || error.name === "AbortError";
             forgetDisplay();
             overlay.draw({
               error: true,
@@ -1641,6 +1651,10 @@
     const onMessage = (msg, _sender, sendResponse) => {
       if (msg?.type === "kibitz:getFen") {
         sendResponse({ fen: currentFen(), color: globalThis.__kibitzOverlay?.coachedColor?.() || null });
+      } else if (msg?.type === "kibitz:diagnostics") {
+        const report = { build: globalThis.__kibitzOverlay?.build, state: hintState, request: lastRequest };
+        if (msg.includeFen === true) report.fen = currentFen();
+        sendResponse(report);
       }
     };
     globalThis.chrome?.runtime?.onMessage?.addListener(onMessage);

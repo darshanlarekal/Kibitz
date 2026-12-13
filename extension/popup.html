@@ -112,6 +112,15 @@
         <input id="opponent" type="checkbox">
       </label>
     </section>
+
+    <div class="group" role="group" aria-label="Diagnostics" aria-describedby="diagnostics-note">
+      <div class="diagnostic-actions">
+        <button type="button" class="confirm-btn" id="copy-diagnostics">Copy diagnostics</button>
+        <button type="button" class="confirm-btn" id="copy-diagnostics-fen"
+                aria-label="Copy diagnostics with current FEN">Copy with FEN</button>
+      </div>
+      <p class="note" id="diagnostics-note" role="status">Only “Copy with FEN” includes your position.</p>
+    </div>
   </main>
 
   <p class="disclaimer">For analysis and unrated play. Do not use engine help in ranked games.</p>
@@ -134,6 +143,6 @@
     </div>
   </dialog>
 
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
