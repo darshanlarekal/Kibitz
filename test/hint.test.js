@@ -75,10 +75,38 @@ test("a Maia 3 sample outside the sole ranked line still has a position evaluati
   ]) {
     const hint = formatHint(fen, turn, { uci: sample, lines: [{ rank: 1, cp: 80, pv: [top] }] }, 1, true);
     assert.equal(hint.best.uci, sample);
+    assert.equal(hint.variation, turn === "w" ? "d4" : "d5");
     assert.equal(hint.best.rank, 1);
     assert.equal(hint.best.whitePovCp, null);
     assert.equal(hint.eval.whitePovCp, expected);
   }
+});
+
+test("the displayed move owns its SAN continuation, not the other MultiPV candidates", () => {
+  const lines = [
+    { rank: 1, cp: 40, pv: ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1"] },
+    { rank: 2, cp: 30, pv: ["d2d4", "g8f6", "c2c4", "0000", "e7e6"] },
+  ];
+  const top = formatHint(replay([]), "w", { uci: "e2e4", lines }, 2, false);
+  assert.equal(top.variation, "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O");
+  assert.equal(top.lines[1].san, "d4");
+  const sampled = formatHint(replay([]), "w", { uci: "d2d4", lines }, 2, true);
+  assert.equal(sampled.variation, "d4 Nf6 c4");
+  assert.equal(sampled.eval.text, "+0.4");
+  const changed = formatHint(replay([]), "w", { uci: "c2c4", lines }, 2, false);
+  assert.equal(changed.variation, "c4");
+  assert.equal(changed.best.san, "c4");
+});
+
+test("copyable variations preserve promotion, check and mate, and reject an illegal first move", () => {
+  const promotion = formatHint("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "w",
+    { lines: [{ rank: 1, pv: ["a7a8r", "e8e7"] }] }, 1, false);
+  assert.equal(promotion.variation, "a8=R+ Ke7");
+  const capture = formatHint(replay(["e4", "a6", "e5"]), "b",
+    { lines: [{ rank: 1, pv: ["d7d5", "e5d6", "e7d6"] }] }, 1, false);
+  assert.equal(capture.variation, "d5 exd6 exd6");
+  const invalid = formatHint(replay([]), "w", { lines: [{ rank: 1, pv: ["e2e5", "e7e6"] }] }, 1, false);
+  assert.equal(invalid.variation, null);
 });
 
 test("mate and its score are formatted in White's perspective", () => {
@@ -87,6 +115,7 @@ test("mate and its score are formatted in White's perspective", () => {
     lines: [{ rank: 1, mate: 1, pv: ["d8h4"] }],
   }, 1, false);
   assert.equal(hint.best.san, "Qh4#");
+  assert.equal(hint.variation, "Qh4#");
   assert.equal(hint.eval.whitePovMate, -1);
   assert.equal(hint.eval.text, "-M1");
 });

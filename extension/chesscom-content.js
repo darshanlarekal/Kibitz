@@ -655,6 +655,8 @@
       .kibitz-odds-legend { display:flex; justify-content:space-between; font:500 11px/1 system-ui, sans-serif; color:#a89c86; }
       .kibitz-odds-legend b { color:#f1e8d5; font-weight:600; }
       .kibitz-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+      .kibitz-actions #kibitz-copy-line + a { grid-column:1 / -1; }
+      .kibitz-actions .kibitz-btn:focus-visible { outline:2px solid #d9a84e; outline-offset:1px; }
       .kibitz-btn { display:inline-flex; align-items:center; justify-content:center; padding:5px 6px; border-radius:5px;
         border:1px solid #463d2e; background:#1b1710; color:#f1e8d5; font:500 11px/1.2 system-ui, sans-serif;
         text-decoration:none; cursor:pointer; }
@@ -1108,6 +1110,7 @@
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
       analysisLink.href = analysisUrl(fen);
+      globalThis.__kibitzDriver?.syncLineAction(copyFenBtn);
     }
     const select = panel.querySelector("#kibitz-depth");
     select.disabled = maia;
@@ -1311,9 +1314,16 @@
     let invalidCount = 0;
     let noPositionCount = 0;
     let destroyed = false;
+    let copyLineButton;
+    let feedbackTimer;
+    let lineReady = false;
+    let transient = false;
 
-    function status(value) {
+    function status(value, canCopy = false) {
       document.querySelector("svg.kibitz-overlay")?.setAttribute("data-kibitz-status", value);
+      transient = value === "transient";
+      if (!transient) lineReady = canCopy;
+      syncLineAction();
     }
 
     async function requestHint(query, depth, multipv, engine, elo, temperature, topP) {
@@ -1383,6 +1393,57 @@
       if (!query) return null;
       if (lastPositionKey === JSON.stringify(query) && lastDrawn?.fen) return lastDrawn.fen;
       return query.fen || query.boardFen || null;
+    }
+
+    function currentLine() {
+      const overlay = globalThis.__kibitzOverlay;
+      if (destroyed || !lineReady || transient || !lastDrawn?.variation || !overlay || overlay.config.paused) return null;
+      if (lastDrawn.engine !== (overlay.config.engine || "lite") || overlay.myTurn?.(lastDrawn.turn) === false) return null;
+      // A click can land between a board mutation and the next debounced search.
+      const query = resolveQuery(overlay)?.query;
+      if (!query || JSON.stringify(query) !== lastPositionKey) return null;
+      const score = lastDrawn.eval?.text;
+      return score ? `${lastDrawn.variation} (${score})` : lastDrawn.variation;
+    }
+
+    async function copyLine() {
+      const line = currentLine();
+      if (!line) return tick();
+      const button = copyLineButton;
+      let feedback;
+      try {
+        await navigator.clipboard.writeText(line);
+        feedback = "Copied";
+      } catch {
+        feedback = "Copy failed";
+      }
+      if (button !== copyLineButton || line !== currentLine()) return;
+      clearTimeout(feedbackTimer);
+      button.textContent = feedback;
+      feedbackTimer = setTimeout(() => { button.textContent = "Copy line"; }, 1500);
+    }
+
+    function syncLineAction(fenButton) {
+      if (fenButton) {
+        if (copyLineButton?.previousElementSibling === fenButton) return;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.id = "kibitz-copy-line";
+        button.className = "kibitz-btn";
+        button.textContent = "Copy line";
+        button.title = "Copy the first hint and its continuation with the position score";
+        button.setAttribute("aria-live", "polite");
+        button.addEventListener("click", copyLine);
+        fenButton.after(button);
+        copyLineButton = button;
+      }
+      if (!copyLineButton) return;
+      const disabled = !currentLine();
+      if (copyLineButton.disabled !== disabled) copyLineButton.disabled = disabled;
+      if (disabled && copyLineButton.textContent !== "Copy line") {
+        clearTimeout(feedbackTimer);
+        copyLineButton.textContent = "Copy line";
+      }
     }
 
     function cancelPending() {
@@ -1469,9 +1530,15 @@
         forgetDisplay();
         overlay.clear();
       }
+      if (transient || appearance !== lastAppearance) {
+        transient = false;
+        syncLineAction();
+      }
       lastAppearance = appearance;
       if (key === lastKey) return;
       lastKey = key;
+      lineReady = false;
+      syncLineAction();
       const id = ++generation;
       pending = true;
       const stale = () => destroyed || id !== generation;
@@ -1509,7 +1576,7 @@
             overlay.draw(hint);
             overlay.refreshPanel?.();
             if (hint.terminal) return status(`game-over:${hint.terminal}`);
-            status(`${quick ? "drawn-quick" : "drawn"}:${hint.lines?.length ?? 1}`);
+            status(`${quick ? "drawn-quick" : "drawn"}:${hint.lines?.length ?? 1}`, true);
           } catch (error) {
             if (stale()) return;
             if (!quick) return status(`deep-failed:${error.name}`);
@@ -1581,12 +1648,16 @@
     globalThis.__kibitzDriver = {
       tick,
       currentFen,
+      currentLine,
+      syncLineAction,
       refresh({ resample = false } = {}) {
         const overlay = globalThis.__kibitzOverlay;
         if (overlay?.config?.paused) return pause(overlay);
         if (resample) {
           cancelPending();
           lastKey = "";
+          lineReady = false;
+          syncLineAction();
         }
         schedule();
       },
@@ -1594,6 +1665,8 @@
         destroyed = true;
         cancelPending();
         clearTimeout(timer);
+        clearTimeout(feedbackTimer);
+        copyLineButton?.remove();
         observer.disconnect();
         clearInterval(pollTimer);
         document.removeEventListener("visibilitychange", onVisibility);
@@ -1606,6 +1679,7 @@
         delete globalThis.__kibitzDriver;
       },
     };
+    syncLineAction(document.querySelector(".kibitz-panel #kibitz-copy-fen"));
     schedule();
   };
 })();

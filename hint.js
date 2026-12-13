@@ -58,16 +58,18 @@ function evalText(whitePovCp, whitePovMate) {
   return `${whitePovCp >= 0 ? "+" : "−"}${(Math.abs(whitePovCp) / 100).toFixed(1)}`;
 }
 
-function describeLine(probe, slot, sign) {
+function playUci(probe, uci) {
+  try {
+    return probe.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+  } catch {
+    // An incomplete PV can still have a legal prefix.
+    return null;
+  }
+}
+
+function describeLine(slot, sign) {
   const uci = slot.pv?.[0];
   if (!uci) return null;
-  let san = null;
-  try {
-    san = probe.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
-    probe.undo();
-  } catch {
-    // Keep the engine's UCI when chess.js cannot name the move.
-  }
   const cp = slot.cp ?? null;
   const mate = slot.mate ?? null;
   const whitePovCp = cp === null ? null : cp * sign;
@@ -75,7 +77,7 @@ function describeLine(probe, slot, sign) {
   return {
     rank: slot.rank,
     uci,
-    san,
+    san: null,
     cp,
     mate,
     whitePovCp,
@@ -87,22 +89,39 @@ function describeLine(probe, slot, sign) {
 export function formatHint(fen, turn, result, multipv, maia3) {
   const probe = new Chess(fen);
   const sign = turn === "w" ? 1 : -1;
-  const lines = (result.lines ?? []).map((slot) => describeLine(probe, slot, sign)).filter(Boolean);
+  const slots = result.lines ?? [];
+  const lines = slots.map((slot) => describeLine(slot, sign)).filter(Boolean);
   const scored = lines.find((line) => line.cp !== null || line.mate !== null);
   let evaluation = null;
   if (scored) {
     const { cp, mate, whitePovCp, whitePovMate, text } = scored;
     evaluation = { cp, mate, whitePovCp, whitePovMate, text };
   }
-  if (maia3 && result.uci) {
-    // The Maia sample changes the primary arrow, not the position score.
+  if (result.uci && (maia3 || lines[0]?.uci !== result.uci)) {
+    // A sampled bestmove must never inherit another move's score or continuation.
     const index = lines.findIndex((line) => line.uci === result.uci);
     if (index > 0) lines.unshift(...lines.splice(index, 1));
-    else if (index === -1) lines.unshift(describeLine(probe, { pv: [result.uci] }, sign));
+    else if (index === -1) lines.unshift(describeLine({ pv: [result.uci] }, sign));
     if (lines.length > multipv) lines.length = multipv;
     lines.forEach((line, rank) => { line.rank = rank + 1; });
-  } else if (lines.length && result.uci) {
-    lines[0].uci = result.uci;
   }
-  return { best: lines[0] ?? null, lines, eval: evaluation };
+
+  // Name the alternatives first, then use the same board to walk only the displayed line.
+  for (let i = 1; i < lines.length; i++) {
+    lines[i].san = playUci(probe, lines[i].uci);
+    if (lines[i].san) probe.undo();
+  }
+  const best = lines[0] ?? null;
+  let variation = null;
+  if (best) {
+    best.san = playUci(probe, best.uci);
+    variation = best.san;
+    const pv = slots.find((slot) => slot.pv?.[0] === best.uci)?.pv;
+    for (let i = 1; variation && i < (pv?.length ?? 0); i++) {
+      const san = playUci(probe, pv[i]);
+      if (!san) break;
+      variation += ` ${san}`;
+    }
+  }
+  return { best, lines, eval: evaluation, variation };
 }

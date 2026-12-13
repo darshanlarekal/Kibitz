@@ -19,7 +19,8 @@ or remote Kibitz service.
 ## Network requests
 
 - The extension requests hints from `127.0.0.1` or `localhost` on port `4173`.
-- **Copy FEN** writes the current position to your clipboard.
+- **Copy FEN** writes the current position to your clipboard. **Copy line**
+  writes the suggested moves and available score. Neither action reads the clipboard.
 - **Open analysis** sends the current position (FEN) and board orientation
   to `lichess.org` in the URL when you click it. The URL may also appear
   in your browser history.
