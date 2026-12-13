@@ -73,6 +73,13 @@ body:
       required: true
 
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Kibitz diagnostics
+      description: In the toolbar popup, choose Copy diagnostics, review the JSON and paste it here. Use Copy with FEN only if you want to share the position.
+      render: json
+
+  - type: textarea
     id: evidence
     attributes:
       label: Logs, screenshots, or a short recording

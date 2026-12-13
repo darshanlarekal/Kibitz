@@ -15,7 +15,9 @@ function startDriver(fetchHint = () => response(hint(80))) {
   const draws = [];
   const state = { position: { boardFen: fen }, clears: 0, aborts: 0, arrows: false, odds: false, color: "w" };
   const svg = { setAttribute: noop };
+  let onMessage;
   const env = {
+    chrome: { runtime: { sendMessage: noop, onMessage: { addListener(fn) { onMessage = fn; } } } },
     URLSearchParams,
     crypto: { randomUUID: () => "test-tab" },
     document: {
@@ -26,7 +28,7 @@ function startDriver(fetchHint = () => response(hint(80))) {
     MutationObserver: class { observe() {} disconnect() {} },
     setInterval: noop, clearInterval: noop, setTimeout: noop, clearTimeout: noop,
     __kibitzOverlay: {
-      config,
+      build: "0.9.2", config,
       position: () => state.position,
       isEmpty: () => !state.arrows,
       clear: () => state.clears++,
@@ -48,16 +50,40 @@ function startDriver(fetchHint = () => response(hint(80))) {
   };
   runInNewContext(driverScript, env);
   env.__kibitzStartDriver({ boardSelector: "board", boardMutation: () => true, boardSignature: () => "board" });
-  return { driver: env.__kibitzDriver, state, config, requests, draws };
+  function diagnostics(includeFen = false) {
+    let result;
+    onMessage({ type: "kibitz:diagnostics", includeFen }, {}, (data) => { result = structuredClone(data); });
+    return result;
+  }
+  return { driver: env.__kibitzDriver, state, config, requests, draws, diagnostics };
 }
+
+test("diagnostics report the current hint without exposing moves, FEN or raw errors", async () => {
+  const { driver, state, diagnostics } = startDriver((_query, count) => count === 1
+    ? { ...response(hint(80)), status: 200 }
+    : { ok: false, status: 503, body: JSON.stringify({ error: `private ${fen}` }) });
+  state.position.moves = ["e4"];
+  await driver.tick();
+  assert.deepEqual(diagnostics(), {
+    build: "0.9.2", state: "drawn-quick", request: { viaRelay: true, status: 200, error: null },
+  });
+  assert.equal(diagnostics(true).fen, fen);
+  state.position = { transient: true };
+  assert.equal(diagnostics(true).fen, null);
+  state.position = { moves: ["d4"] };
+  await driver.tick();
+  assert.deepEqual(diagnostics(), {
+    build: "0.9.2", state: "fetch-failed", request: { viaRelay: true, status: 503, error: "http" },
+  });
+});
 
 test("returning a lifted piece re-requests an unfinished hint without accepting its stale result", async () => {
   let resolveFirst;
   let reportStart;
   const started = new Promise((resolve) => { reportStart = resolve; });
   const first = new Promise((resolve) => { resolveFirst = resolve; });
-  const { driver, state, requests, draws } = startDriver((_query, count) => {
-    if (count !== 1) return response(hint(80));
+  const { driver, state, requests, draws, diagnostics } = startDriver((_query, count) => {
+    if (count !== 1) return { ...response(hint(80)), status: 200 };
     reportStart();
     return first;
   });
@@ -69,8 +95,9 @@ test("returning a lifted piece re-requests an unfinished hint without accepting 
   assert.equal(state.clears, 0);
   state.position = { boardFen: fen };
   await driver.tick();
-  resolveFirst(response(hint(-80)));
+  resolveFirst({ ...response(hint(-80)), status: 202 });
   await run;
+  assert.equal(diagnostics().request.status, 200);
   assert.equal(requests.length, 2);
   assert.equal(requests[1].get("boardFen"), fen);
   assert.deepEqual(draws.map((draw) => draw.eval.whitePovCp), [80]);

@@ -12,6 +12,7 @@ import { formatHint, hintPosition } from "./hint.js";
 import { checkpointPath, checkpoints as MAIA3_MODELS } from "./scripts/engine-pins.js";
 
 const require = createRequire(import.meta.url);
+const { version } = require("./package.json");
 const initStockfish = require("stockfish");
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -94,6 +95,7 @@ let restartTimer = null;
 
 const engineQueue = [];
 let engineSearch = null;
+let searchTimedOut = false;
 let engineReady = false;
 let modelLoaded = false;
 let maiaWarmup = false;
@@ -146,6 +148,7 @@ function failEngine() {
     brokenEngines.add(engineKind);
     console.error(`engine ${engineKind} failed ${engineFailures} times - falling back to lite`);
     engineKind = "lite";
+    searchTimedOut = false;
     engineFailures = 0;
     firstFailureAt = 0;
     restartDelay = 1000;
@@ -176,6 +179,7 @@ function startEngine() {
   if (!engineAvailable(engineKind)) {
     console.error(`engine ${engineKind} unavailable - falling back to lite`);
     engineKind = "lite";
+    searchTimedOut = false;
     if (!engineAvailable("lite")) return;
   }
   let command;
@@ -270,6 +274,7 @@ function switchEngine(kind) {
   }
   console.log(`switching engine to ${kind}`);
   engineKind = kind;
+  searchTimedOut = false;
   engineFailures = 0;
   firstFailureAt = 0;
   restartDelay = 1000;
@@ -407,6 +412,7 @@ function onEngineLine(rawLine) {
           .map(([rank, slot]) => ({ rank: Number(rank), ...slot }))
           .sort((a, b) => a.rank - b.rank);
         const valid = uci && uci !== "(none)" && uci !== "0000";
+        if (valid) searchTimedOut = false;
         search.resolve(valid ? { uci, lines } : null);
       }
     }
@@ -439,6 +445,7 @@ function drainEngine() {
   const search = engineQueue.shift();
   clearTimeout(search.queueTimer);
   engineSearch = search;
+  search.startedAt = performance.now();
   if (process.env.KIBITZ_DEBUG) {
     console.log(
       `go engine=${engineKind} depth=${search.depth} multipv=${search.multipv} client=${search.client || "-"} seq=${search.seq}`
@@ -462,7 +469,10 @@ function drainEngine() {
   }
   // Watchdog: an engine that stops answering must not block every later hint.
   search.timer = setTimeout(() => {
-    if (engineSearch === search) cancelSearch(search);
+    if (engineSearch !== search) return;
+    // Keep the timeout visible through recovery until this engine answers a new search.
+    searchTimedOut = true;
+    cancelSearch(search);
   }, SEARCH_TIMEOUT_MS);
   // If it ignores stop as well, kill it; the exit handler restarts it.
   search.killTimer = setTimeout(() => {
@@ -680,12 +690,15 @@ const server = http.createServer(async (req, res) => {
     res.end(
       JSON.stringify({
         service: "kibitz",
+        version,
         ok: true,
         engine: engineKind,
         label: engineLabel(engineKind),
         family: isMaia3(engineKind) ? "maia3" : isMaia(engineKind) ? "maia" : "stockfish",
         ready: servingReady(),
         searching: Boolean(engineSearch),
+        searchMs: engineSearch ? Math.round(performance.now() - engineSearch.startedAt) : null,
+        searchTimedOut,
         queued: engineQueue.length,
       })
     );
