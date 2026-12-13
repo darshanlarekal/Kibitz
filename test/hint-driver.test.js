@@ -13,22 +13,30 @@ function startDriver(fetchHint = () => response(hint(80))) {
   const config = { engine: "maia3-5m", depth: 12, multiPv: 1, showOpponent: false };
   const requests = [];
   const draws = [];
-  const state = { position: { boardFen: fen }, clears: 0, aborts: 0 };
+  const state = { position: { boardFen: fen }, clears: 0, aborts: 0, arrows: false, odds: false, color: "w" };
   const svg = { setAttribute: noop };
   const env = {
     URLSearchParams,
     crypto: { randomUUID: () => "test-tab" },
-    document: { body: {}, querySelector: () => svg, addEventListener: noop, removeEventListener: noop },
+    document: {
+      body: {}, addEventListener: noop, removeEventListener: noop,
+      querySelector: (selector) => selector === "svg.kibitz-overlay" ? svg : state.odds ? null : {},
+    },
     window: { addEventListener: noop, removeEventListener: noop },
     MutationObserver: class { observe() {} disconnect() {} },
     setInterval: noop, clearInterval: noop, setTimeout: noop, clearTimeout: noop,
     __kibitzOverlay: {
       config,
       position: () => state.position,
-      isEmpty: () => false,
+      isEmpty: () => !state.arrows,
       clear: () => state.clears++,
-      draw: (data) => draws.push(data),
-      coachedColor: () => "w",
+      draw(data) {
+        draws.push(data);
+        state.arrows = Boolean(data.lines?.length && this.myTurn(data.turn));
+        state.odds = Boolean(data.eval);
+      },
+      myTurn: (turn) => config.showOpponent || turn === state.color,
+      coachedColor: () => state.color,
     },
     __kibitzFetch(path) {
       if (path.startsWith("/api/engine?")) return response({ available: true });
@@ -86,6 +94,33 @@ test("a completed hint stays visible during a drag and toggling opponent arrows 
   driver.refresh({ resample: true });
   await driver.tick();
   assert.equal(requests.length, 2);
+});
+
+test("idle odds-only polls do not repaint, but missing odds or arrows recover without a search", async () => {
+  const { driver, requests, draws, state } = startDriver();
+  await driver.tick();
+  for (let i = 0; i < 50; i++) await driver.tick();
+  assert.equal(draws.length, 1);
+  assert.equal(state.odds, true);
+  assert.equal(state.arrows, false);
+  state.odds = false;
+  await driver.tick();
+  assert.equal(state.odds, true);
+  state.color = "b";
+  await driver.tick();
+  assert.equal(state.arrows, true);
+  state.arrows = false;
+  await driver.tick();
+  assert.equal(state.arrows, true);
+  assert.equal(requests.length, 1);
+});
+
+test("a finished game can have an empty SVG even on the coached turn", async () => {
+  const { driver, config, draws } = startDriver(() => response({ turn: "b", terminal: "draw", lines: [] }));
+  config.showOpponent = true;
+  await driver.tick();
+  await driver.tick();
+  assert.equal(draws.length, 1);
 });
 
 test("an unsupported variant never reaches the engine", async () => {

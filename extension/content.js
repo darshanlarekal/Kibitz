@@ -1429,7 +1429,10 @@
       const appearance = JSON.stringify([overlay.orientation?.(), overlay.coachedColor?.(), Boolean(config.showOpponent)]);
       const key = JSON.stringify([positionKey, depth, multipv, engine, elo, temperature, topP]);
       if (lastDrawn && positionKey === lastPositionKey) {
-        if (appearance !== lastAppearance || overlay.isEmpty?.()) overlay.draw(lastDrawn);
+        // Empty arrows are intentional on opponent turns. A remounted panel still needs the odds.
+        const lostArrows = !lastDrawn.terminal && overlay.isEmpty?.() && overlay.myTurn?.(lastDrawn.turn) !== false;
+        const lostOdds = lastDrawn.eval && document.querySelector(".kibitz-panel .kibitz-odds[hidden]");
+        if (appearance !== lastAppearance || lostArrows || lostOdds) overlay.draw(lastDrawn);
       } else if (key !== lastKey && (lastDrawn || lastKey)) {
         forgetDisplay();
         overlay.clear();
