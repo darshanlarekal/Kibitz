@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const initStockfish = require("stockfish");
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const port = Number(process.env.PORT) || 4173;
+const port = process.env.PORT === "0" ? 0 : Number(process.env.PORT) || 4173;
 
 const ENGINE_BUILD = { lite: "lite-single", full: "single" };
 const MAIA_RATINGS = [1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900];
@@ -302,30 +302,36 @@ function switchEngine(kind) {
   return engineKind;
 }
 
-// A newer request from the same tab supersedes its older ones: stale
-// searches are stopped so the engine always works on the latest position.
-function supersede(client, seq) {
-  if (!client) return;
+function cancelSearch(entry) {
+  if (entry === engineSearch) {
+    // The active slot belongs to this search until its bestmove arrives.
+    if (!entry.cancelled) {
+      entry.cancelled = true;
+      sendEngine("stop");
+    }
+    return;
+  }
+  const index = engineQueue.indexOf(entry);
+  if (index === -1) return;
+  engineQueue.splice(index, 1);
+  clearTimeout(entry.queueTimer);
+  entry.resolve(null);
+}
+
+function acceptSequence(client, seq) {
+  if (!client || !seq) return true;
   const latest = clientSeq.get(client) ?? 0;
-  if (seq <= latest) return;
+  if (seq <= latest) return seq === latest;
   clientSeq.set(client, seq);
   if (clientSeq.size > 500) {
     clientSeq.delete(clientSeq.keys().next().value);
   }
-  if (engineSearch && engineSearch.client === client && (engineSearch.seq ?? 0) < seq) {
-    if (!engineSearch.cancelled) {
-      engineSearch.cancelled = true;
-      sendEngine("stop");
-    }
-  }
+  if (engineSearch?.client === client && engineSearch.seq < seq) cancelSearch(engineSearch);
   for (let index = engineQueue.length - 1; index >= 0; index--) {
     const queued = engineQueue[index];
-    if (queued.client === client && (queued.seq ?? 0) < seq) {
-      clearTimeout(queued.queueTimer);
-      queued.resolve(null);
-      engineQueue.splice(index, 1);
-    }
+    if (queued.client === client && queued.seq < seq) cancelSearch(queued);
   }
+  return true;
 }
 
 function onEngineLine(rawLine) {
@@ -431,18 +437,8 @@ function readEngineInfo(search, line) {
 function drainEngine() {
   if (!engineReady || engineSearch || !engineQueue.length) return;
   if ((isMaia(engineKind) || isMaia3(engineKind)) && !modelLoaded) return;
-  let search = null;
-  while (engineQueue.length) {
-    const next = engineQueue.shift();
-    clearTimeout(next.queueTimer);
-    if (next.aborted || next.state?.aborted) {
-      next.resolve(null);
-      continue;
-    }
-    search = next;
-    break;
-  }
-  if (!search) return;
+  const search = engineQueue.shift();
+  clearTimeout(search.queueTimer);
   engineSearch = search;
   if (process.env.KIBITZ_DEBUG) {
     console.log(
@@ -467,10 +463,7 @@ function drainEngine() {
   }
   // Watchdog: an engine that stops answering must not block every later hint.
   search.timer = setTimeout(() => {
-    if (engineSearch === search && !search.cancelled) {
-      search.cancelled = true;
-      sendEngine("stop");
-    }
+    if (engineSearch === search) cancelSearch(search);
   }, SEARCH_TIMEOUT_MS);
   // If it ignores stop as well, kill it; the exit handler restarts it.
   search.killTimer = setTimeout(() => {
@@ -504,20 +497,11 @@ function search(fen, depth, multipv = 1, client = "", seq = 0, elo = 1500, tempe
       elo,
       temperature,
       topP,
-      state,
       lines: {},
-      aborted: false,
       resolve,
     };
     state.entry = entry;
-    entry.queueTimer = setTimeout(() => {
-      entry.aborted = true;
-      if (engineSearch === entry) {
-        entry.cancelled = true;
-        sendEngine("stop");
-      }
-      entry.resolve(null);
-    }, 30000);
+    entry.queueTimer = setTimeout(cancelSearch, 30000, entry);
     engineQueue.push(entry);
     drainEngine();
   });
@@ -561,6 +545,10 @@ async function buildHint(url, headers = {}, state = {}) {
     return { error: "invalid position" };
   }
   const { fen, turn, terminal } = position;
+  const client = String(headers["x-kibitz-client"] || "").slice(0, 64);
+  const rawSeq = Number(headers["x-kibitz-seq"]);
+  const seq = Number.isSafeInteger(rawSeq) && rawSeq > 0 ? rawSeq : 0;
+  if (state.aborted || !acceptSequence(client, seq)) return { cancelled: true };
 
   const elo = intParam(url.searchParams, "elo", 1500, 0, 5000);
   const temperature = numberParam(url.searchParams, "temperature", 0, 0, 2);
@@ -579,11 +567,6 @@ async function buildHint(url, headers = {}, state = {}) {
   const maia3Key = isMaia3(engineKind) ? `${elo}|${temperature}|${topP}` : "";
   const key = `${fen}|${depth}|${multipv}|${engineKind}|${maia3Key}`;
   if (!stochastic && hintCache.has(key)) return hintCache.get(key);
-
-  const client = String(headers["x-kibitz-client"] || "").slice(0, 64);
-  const seq = Number(headers["x-kibitz-seq"]) || 0;
-  supersede(client, seq);
-  if (state.aborted) return { cancelled: true };
 
   const result = await search(fen, depth, multipv, client, seq, elo, temperature, topP, state);
   if (state.aborted) return { cancelled: true };
@@ -629,8 +612,6 @@ const ALLOWED_ORIGINS = new Set([
   "https://lichess.org",
   "https://www.chess.com",
   "https://chess.com",
-  `http://localhost:${port}`,
-  `http://127.0.0.1:${port}`,
 ]);
 const STATIC_FILES = new Set(["/index.html", "/app.js", "/engine.js", "/coach.js", "/styles.css"]);
 const STATIC_PREFIXES = [
@@ -765,18 +746,10 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const state = { aborted: false, entry: null };
-    req.on("close", () => {
+    res.once("close", () => {
       if (res.writableEnded) return;
       state.aborted = true;
-      const entry = state.entry;
-      if (!entry) return;
-      entry.aborted = true;
-      clearTimeout(entry.queueTimer);
-      if (engineSearch === entry) {
-        entry.cancelled = true;
-        sendEngine("stop");
-      }
-      entry.resolve(null);
+      if (state.entry) cancelSearch(state.entry);
     });
     try {
       const payload = await buildHint(url, req.headers, state);
@@ -846,7 +819,10 @@ server.on("error", (error) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
-  console.log(`Kibitz on http://localhost:${port}`);
+  const boundPort = server.address().port;
+  ALLOWED_ORIGINS.add(`http://localhost:${boundPort}`);
+  ALLOWED_ORIGINS.add(`http://127.0.0.1:${boundPort}`);
+  console.log(`Kibitz on http://localhost:${boundPort}`);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
