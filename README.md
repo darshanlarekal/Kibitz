@@ -279,6 +279,8 @@ controls.
 - Depth: 8 to 18 for Stockfish.
 - Coach: Auto, White, or Black.
 - Opponent hints: off by default.
+- Eval bar: show the panel's win odds along the board edge, with White's share
+  on White's side. Off by default. `A` leaves it visible, `H` hides it.
 - Maia 3 rating: 600 to 2600.
 - Maia 3 Temperature and Top P: toolbar popup only. The K panel shows the
   rating but not the sampling controls.

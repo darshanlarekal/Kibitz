@@ -9,7 +9,7 @@
 
   globalThis.__kibitzOverlay?.destroy();
 
-  const defaults = { multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
+  const defaults = { multiPv: 3, showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
   let config = { ...defaults };
   let storageListener = null;
   let uiHidden = false;
@@ -154,7 +154,7 @@
   function boardMutation(record) {
     const target = record.target;
     const element = target.nodeType === 1 ? target : target.parentElement;
-    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement")) return false;
+    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement, .kibitz-eval-bar")) return false;
     if (element?.closest?.("cg-board, .cg-wrap, .tview2")) return true;
     if (element === document.body || element?.id === "main-wrap") return true;
     for (const node of record.addedNodes || []) {
@@ -373,6 +373,8 @@
   function hideOdds() {
     const box = document.querySelector(".kibitz-panel .kibitz-odds");
     if (box) box.hidden = true;
+    const bar = document.querySelector(".kibitz-eval-bar");
+    if (bar) bar.hidden = true;
   }
 
   function clearSvg() {
@@ -540,10 +542,10 @@
     // Win odds follow the position even on the opponent's turn. Arrows and
     // chips stay gated to the coached side unless Opponent hints is on.
     const turn = data.turn;
-    updateOdds(data);
+    const black = isFlipped(board);
+    updateOdds(data, black);
     if (turn && !coachable(board, turn)) return true;
 
-    const black = isFlipped(board);
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
       (line) => line?.uci
     );
@@ -609,6 +611,11 @@
       .kibitz-odds { display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:8px;
         background:rgba(217,168,78,.08); border:1px solid #463d2e; }
       .kibitz-odds[hidden] { display:none; }
+      .kibitz-eval-bar { position:absolute; left:0; top:5%; bottom:5%; width:clamp(4px, .9%, 6px);
+        z-index:9; pointer-events:none; overflow:hidden; border-radius:3px; background:#211e19;
+        box-shadow:0 0 0 1px #463d2e; display:flex; }
+      .kibitz-eval-bar[hidden] { display:none; }
+      .kibitz-eval-bar span { width:100%; background:#f1e8d5; }
       .kibitz-odds-head { display:flex; justify-content:space-between; align-items:baseline;
         font:600 10px/1 system-ui, sans-serif; color:#a89c86; text-transform:uppercase; letter-spacing:.07em; }
       .kibitz-odds-score { color:#d9a84e; font-size:12px; letter-spacing:0; }
@@ -633,6 +640,7 @@
       .kibitz-keys { font:500 9px/1.3 system-ui, sans-serif; color:#8a806d; letter-spacing:.01em; }
       .kibitz-ui-hidden > .kibitz-announcement,
       .kibitz-arrows-hidden > .kibitz-announcement,
+      .kibitz-ui-hidden > .kibitz-eval-bar,
       .kibitz-ui-hidden > .kibitz-toggle,
       .kibitz-ui-hidden > .kibitz-panel,
       .kibitz-ui-hidden > svg.kibitz-overlay,
@@ -824,20 +832,23 @@
     return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
   }
 
-  function updateOdds(data) {
+  function updateOdds(data, black) {
     const box = document.querySelector(".kibitz-panel .kibitz-odds");
     if (!box) return;
     const line = data?.eval;
     const white = line ? winChance(line.whitePovCp ?? null, line.whitePovMate ?? null) : null;
-    if (white === null) {
-      box.hidden = true;
-      return;
-    }
+    if (white === null) return hideOdds();
+    const share = `${white.toFixed(1)}%`;
     box.hidden = false;
     box.querySelector(".kibitz-odds-white").textContent = `${Math.round(white)}%`;
     box.querySelector(".kibitz-odds-black").textContent = `${Math.round(100 - white)}%`;
-    box.querySelector(".kibitz-odds-bar span").style.width = `${white.toFixed(1)}%`;
+    box.querySelector(".kibitz-odds-bar span").style.width = share;
     box.querySelector(".kibitz-odds-score").textContent = line.text || "";
+
+    const bar = document.querySelector(".kibitz-eval-bar");
+    bar.style.flexDirection = black ? "column" : "column-reverse";
+    bar.firstElementChild.style.height = share;
+    bar.hidden = !config.showEvalBar;
   }
 
   function ensureUi(container) {
@@ -881,6 +892,11 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "Kibitz coach settings");
     panel.hidden = true;
+
+    const evalBar = make("div", "kibitz-eval-bar");
+    evalBar.setAttribute("aria-hidden", "true");
+    evalBar.hidden = true;
+    evalBar.append(make("span"));
 
     const odds = make("div", "kibitz-odds");
     odds.hidden = true;
@@ -939,6 +955,11 @@
     opponentInput.id = "kibitz-opp";
     opponentInput.type = "checkbox";
 
+    const evalInput = make("input");
+    evalInput.id = "kibitz-eval";
+    evalInput.type = "checkbox";
+    evalInput.addEventListener("change", () => configure({ showEvalBar: evalInput.checked }));
+
     const colorSelect = make("select");
     colorSelect.id = "kibitz-color";
     colorSelect.append(makeOption("auto", "Auto"), makeOption("white", "White"), makeOption("black", "Black"));
@@ -974,6 +995,7 @@
       makeRow("Opponent hints", "kibitz-opp", opponentInput),
       makeRow("Coach", "kibitz-color", colorSelect),
       makeRow("Depth", "kibitz-depth", depthSelect),
+      makeRow("Eval bar", "kibitz-eval", evalInput),
       clockNote,
       keysNote,
       actions,
@@ -1044,7 +1066,7 @@
     analysisLink.addEventListener("pointerdown", syncPositionActions);
     analysisLink.addEventListener("focus", syncPositionActions);
 
-    container.append(button, panel, announcement);
+    container.append(button, panel, announcement, evalBar);
     applyUiPosition(container);
     applyUiState(container);
     syncPanel();
@@ -1071,6 +1093,8 @@
       button.classList.toggle("on", Number(button.dataset.n) === config.multiPv);
     }
     panel.querySelector("#kibitz-opp").checked = Boolean(config.showOpponent);
+    panel.querySelector("#kibitz-eval").checked = Boolean(config.showEvalBar);
+    document.querySelector(".kibitz-eval-bar").hidden = !config.showEvalBar || panel.querySelector(".kibitz-odds").hidden;
     const colorSelect = panel.querySelector("#kibitz-color");
     colorSelect.value = config.myColor;
     const autoOption = colorSelect.querySelector('option[value="auto"]');
@@ -1232,7 +1256,7 @@
       boardEl = null;
       boardFenCache.revision = -1;
       document.removeEventListener("keydown", onKeyDown);
-      document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement").forEach((el) => el.remove());
+      document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement, .kibitz-eval-bar").forEach((el) => el.remove());
       document.getElementById(STYLE_ID)?.remove();
       delete globalThis.__kibitzOverlay;
     },

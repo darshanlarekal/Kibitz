@@ -1,7 +1,7 @@
 import { diagnostics } from "./diagnostics.js";
 
 (() => {
-  const DEFAULTS = { engine: "lite", multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
+  const DEFAULTS = { engine: "lite", multiPv: 3, showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
   const MAIA_RATINGS = [1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900];
   const ENGINE_LABEL = {
     lite: "Stockfish Lite",
@@ -52,6 +52,7 @@ import { diagnostics } from "./diagnostics.js";
   const depthSelect = $("depth");
   const colorSelect = $("color");
   const opponentInput = $("opponent");
+  const evalInput = $("eval-bar");
   const versionLabel = $("version");
   const resetSettingsBtn = $("reset-settings");
   const resetDialog = $("reset-dialog");
@@ -177,6 +178,7 @@ import { diagnostics } from "./diagnostics.js";
     maia3TopPSelect.title = temp <= 0 ? "Top P only applies when temperature is above 0." : "";
     colorSelect.value = config.myColor;
     opponentInput.checked = Boolean(config.showOpponent);
+    evalInput.checked = Boolean(config.showEvalBar);
     const selectedOption = engineSelect.querySelector(`option[value="${config.engine}"]`);
     if (!selectedOption?.disabled) notInstalledNote = "";
     engineNoteEl.textContent = notInstalledNote || engineNote(config.engine);
@@ -421,6 +423,10 @@ import { diagnostics } from "./diagnostics.js";
     });
     opponentInput.addEventListener("change", () => {
       config.showOpponent = opponentInput.checked;
+      saveConfig();
+    });
+    evalInput.addEventListener("change", () => {
+      config.showEvalBar = evalInput.checked;
       saveConfig();
     });
     if (resetSettingsBtn && resetDialog) {
