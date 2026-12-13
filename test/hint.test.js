@@ -61,6 +61,10 @@ test("SAN replay detects threefold repetition; FEN alone cannot", () => {
 test("reject impossible boards without an engine and distinguish mate from draw", () => {
   assert.throws(() => hintPosition(input({ fen: "8/8/8/8/8/8/4k3/4K3 w - - 0 1" })), /invalid position/);
   assert.throws(() => hintPosition(input({ fen: "4k3/p7/pppppppp/8/8/8/8/4K3 w - - 0 1" })), /invalid position/);
+  assert.throws(() => hintPosition(input({ fen: "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1" })), /invalid position/);
+  assert.throws(() => hintPosition(input({ fen: "4k3/8/8/8/8/Q7/PPPPPPPP/RNBQKBNR w - - 0 1" })), /invalid position/);
+  const checked = "4k3/8/8/8/8/8/4R3/4K3 b - - 0 37";
+  assert.deepEqual(hintPosition(input({ fen: checked })), { fen: checked, turn: "b", terminal: null });
   assert.equal(hintPosition(input({ moves: "f3,e5,g4,Qh4#" })).terminal, "checkmate");
 });
 

@@ -4,6 +4,7 @@ import { Markers, MARKER_TYPE } from "cm-chessboard/markers";
 import { Arrows, ARROW_TYPE } from "cm-chessboard/arrows";
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from "cm-chessboard/promotion";
 import { Engine } from "./engine.js";
+import { playableFen } from "./hint.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,6 +40,7 @@ const initialFen = new URLSearchParams(window.location.search).get("fen")?.trim(
 if (initialFen) {
   try {
     chess.load(initialFen);
+    if (!playableFen(chess.fen())) throw new Error("invalid position");
   } catch {
     chess.reset();
     state.fenError = "Invalid ?fen= parameter in URL; loaded starting position.";
