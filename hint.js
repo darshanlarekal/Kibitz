@@ -28,8 +28,37 @@ function readBoard(params) {
   return matches ? replay : fallback;
 }
 
+function hasPiece(board, square, color, type) {
+  const piece = board.get(square);
+  return piece?.type === type && piece.color === color;
+}
+
+function castlingRightsPossible(board, rights) {
+  if (rights === "-") return true;
+  for (const right of rights) {
+    if (!"KQkq".includes(right)) return false;
+    const color = right === right.toUpperCase() ? "w" : "b";
+    const rank = color === "w" ? 1 : 8;
+    const file = right.toLowerCase() === "k" ? "h" : "a";
+    if (!hasPiece(board, `e${rank}`, color, "k") || !hasPiece(board, `${file}${rank}`, color, "r")) return false;
+  }
+  return true;
+}
+
+function enPassantPossible(board, target) {
+  if (target === "-") return true;
+  const mover = board.turn();
+  const white = mover === "w";
+  const file = target[0];
+  // FEN records the skipped square even when no legal capture is available.
+  return /^[a-h][36]$/.test(target) && target[1] === (white ? "3" : "6") &&
+    !board.get(target) && !board.get(`${file}${white ? 2 : 7}`) &&
+    hasPiece(board, `${file}${white ? 4 : 5}`, mover, "p");
+}
+
 export function playableFen(fen) {
-  const [placement, turn] = fen.split(" ");
+  const [placement, turn, castling = "-", target = "-"] = fen.trim().split(/\s+/);
+  if (turn !== "w" && turn !== "b") return false;
   const pawns = { w: 0, b: 0 };
   const pieces = { w: 0, b: 0 };
   for (const piece of placement) {
@@ -39,13 +68,17 @@ export function playableFen(fen) {
     if (piece.toLowerCase() === "p" && ++pawns[color] > 8) return false;
   }
   // The side that just moved cannot be in check, including from an adjacent king.
-  return !new Chess(`${placement} ${turn === "w" ? "b" : "w"} - - 0 1`).inCheck();
+  const previous = new Chess(`${placement} ${turn === "w" ? "b" : "w"} - - 0 1`);
+  return !previous.inCheck() && castlingRightsPossible(previous, castling) && enPassantPossible(previous, target);
 }
 
 export function hintPosition(params) {
+  const reference = params.get("fen") || params.get("boardFen");
+  // Check the supplied FEN before chess.js drops a stale target or manufactures a pawn for it.
+  if (reference && !playableFen(reference)) throw new Error("invalid position");
   const board = readBoard(params);
   const fen = board.fen();
-  if (!playableFen(fen)) throw new Error("invalid position");
+  if (!reference && !playableFen(fen)) throw new Error("invalid position");
   const terminal = board.isGameOver()
     ? board.isCheckmate() ? "checkmate" : board.isStalemate() ? "stalemate" : "draw"
     : null;
