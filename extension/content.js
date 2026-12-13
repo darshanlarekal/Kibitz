@@ -184,20 +184,18 @@
     return turn === myColor(board) || Boolean(config.showOpponent);
   }
 
-  function parseClockSeconds(text) {
-    const parts = String(text || "").trim().split(":").map((part) => Number(part));
-    if (!parts.length || parts.some((part) => !Number.isFinite(part))) return null;
-    if (parts.length === 1) return parts[0];
-    if (parts.length === 2) return parts[0] * 60 + parts[1];
-    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    return null;
+  function runningClock() {
+    // Review can leave the last clock marked running even after navigating to a different ply.
+    if (/^\/(?:analysis|study)(?:\/|$)/.test(location.pathname) || document.querySelector(".tview2 move")) return null;
+    return document.querySelector(".rclock.running");
   }
 
   function clockSeconds(turn) {
-    const color = turn === "w" ? "white" : "black";
-    const clock = document.querySelector(`.rclock.rclock-${color}.running`);
-    if (!clock) return null;
-    return parseClockSeconds(clock.textContent);
+    const clock = runningClock();
+    if (!clock?.classList.contains(turn === "w" ? "rclock-white" : "rclock-black")) return null;
+    const text = clock.textContent.trim();
+    if (!/^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(text)) return null;
+    return text.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
   }
 
   function clockLabel(seconds) {
@@ -1177,6 +1175,7 @@
     },
     configure,
     refreshPanel: syncPanel,
+    runningClock,
     lowTime,
     setLowTime,
     myTurn: (turn) => {
@@ -1582,11 +1581,7 @@
   // On a live game the running clock is the authoritative side to move.
   // Last-move squares can be ambiguous during castling or animations.
   function turnFromClock() {
-    // Analysis and review boards keep a clock on screen, but its running
-    // class is stale once you navigate to another ply. The analysis move
-    // list is present there, so use the board's last-move turn instead.
-    if (document.querySelector(".tview2 move")) return null;
-    const running = document.querySelector(".rclock.running");
+    const running = globalThis.__kibitzOverlay.runningClock();
     if (!running) return null;
     if (running.classList.contains("rclock-white")) return "w";
     if (running.classList.contains("rclock-black")) return "b";

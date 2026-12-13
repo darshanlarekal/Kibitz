@@ -204,20 +204,14 @@
     return turn === myColor(board) || Boolean(config.showOpponent);
   }
 
-  function parseClockSeconds(text) {
-    const parts = String(text || "").trim().split(":").map((part) => Number(part));
-    if (!parts.length || parts.some((part) => !Number.isFinite(part))) return null;
-    if (parts.length === 1) return parts[0];
-    if (parts.length === 2) return parts[0] * 60 + parts[1];
-    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    return null;
-  }
-
   function clockSeconds(turn) {
+    if (/\/(?:analysis|review)(?:\/|$)/.test(location.pathname)) return null;
     const color = turn === "w" ? "white" : "black";
     const clock = document.querySelector(`.clock-component.clock-${color}`);
     if (!clock?.classList.contains("clock-player-turn")) return null;
-    return parseClockSeconds(clock.querySelector(".clock-time-monospace")?.textContent || clock.textContent);
+    const text = (clock.querySelector(".clock-time-monospace") ?? clock).textContent.trim();
+    if (!/^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(text)) return null;
+    return text.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
   }
 
   function clockLabel(seconds) {
