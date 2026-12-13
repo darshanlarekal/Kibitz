@@ -31,12 +31,28 @@ function readBoard(params) {
 export function playableFen(fen) {
   const [placement, turn] = fen.split(" ");
   const pawns = { w: 0, b: 0 };
-  const pieces = { w: 0, b: 0 };
+  const originals = { k: 1, q: 1, r: 2, n: 2, light: 1, dark: 1 };
+  const remaining = { w: originals, b: { ...originals } };
+  let rank = 8;
+  let file = 0;
   for (const piece of placement) {
-    if (!/[prnbqk]/i.test(piece)) continue;
+    if (piece === "/") {
+      rank--;
+      file = 0;
+      continue;
+    }
+    if (piece >= "1" && piece <= "8") {
+      file += Number(piece);
+      continue;
+    }
     const color = piece === piece.toUpperCase() ? "w" : "b";
-    if (++pieces[color] > 16) return false;
-    if (piece.toLowerCase() === "p" && ++pawns[color] > 8) return false;
+    let type = piece.toLowerCase();
+    if (type === "b") type = (rank + file) % 2 === 0 ? "light" : "dark";
+    // Surviving pawns and promoted pieces draw from the same eight original pawns.
+    if (type === "p" || --remaining[color][type] < 0) {
+      if (++pawns[color] > 8) return false;
+    }
+    file++;
   }
   // The side that just moved cannot be in check, including from an adjacent king.
   return !new Chess(`${placement} ${turn === "w" ? "b" : "w"} - - 0 1`).inCheck();

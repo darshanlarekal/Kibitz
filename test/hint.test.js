@@ -98,6 +98,41 @@ test("the displayed move owns its SAN continuation, not the other MultiPV candid
   assert.equal(changed.best.san, "c4");
 });
 
+test("extra pieces compete for missing pawns of the same color", () => {
+  for (const fen of [
+    "4k3/8/8/8/8/8/PPPPPPPP/2QQK3 w - - 0 1",
+    "2qqk3/pppppppp/8/8/8/8/8/4K3 b - - 0 1",
+    "4k3/8/8/8/8/8/PPPPPPPP/NNN1K3 w - - 0 1",
+    "4k3/8/8/8/8/8/1PPPPPPP/QQRRR2K w - - 0 1",
+    "6rk/6pp/8/8/8/8/QQQQQQQQ/QQ2K3 w - - 0 65",
+  ]) {
+    assert.throws(() => hintPosition(input({ fen })), /invalid position/, fen);
+    assert.throws(() => hintPosition(input({ boardFen: fen, moves: "e4" })), /invalid position/, fen);
+  }
+  for (const fen of [
+    "4k3/8/8/8/8/8/2PPPPPP/QQRRR2K w - - 0 1",
+    "6rk/6pp/8/8/8/8/QQQQQQQQ/Q3K3 w - - 0 65",
+  ]) {
+    assert.equal(hintPosition(input({ fen })).fen, fen);
+  }
+});
+
+test("only one original bishop can occupy each square color, including across ranks", () => {
+  for (const fen of [
+    "4k3/8/8/8/8/8/PPPPPPPP/B1B1K3 w - - 0 1",
+    "b3k3/pppppppp/8/3b4/8/8/8/4K3 b - - 0 1",
+  ]) {
+    assert.throws(() => hintPosition(input({ fen })), /invalid position/, fen);
+  }
+  for (const fen of [
+    "4k3/8/8/8/8/8/PPPPPPPP/B2BK3 w - - 0 1",
+    "4k3/8/8/8/8/8/1PPPPPPP/B1B1K3 w - - 0 1",
+    "b3k3/pppppppp/8/2b5/8/8/8/4K3 b - - 0 1",
+  ]) {
+    assert.equal(hintPosition(input({ fen })).fen, fen);
+  }
+});
+
 test("copyable variations preserve promotion, check and mate, and reject an illegal first move", () => {
   const promotion = formatHint("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "w",
     { lines: [{ rank: 1, pv: ["a7a8r", "e8e7"] }] }, 1, false);
