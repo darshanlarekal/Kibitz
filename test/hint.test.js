@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Chess } from "chess.js";
-import { formatHint, hintPosition } from "../hint.js";
+import { formatHint, hintPosition, playableFen } from "../hint.js";
 
 function replay(moves) {
   const board = new Chess();
@@ -9,9 +9,9 @@ function replay(moves) {
   return board.fen();
 }
 
-function observedFen(fen) {
+function observedFen(fen, enPassant = "-") {
   const [placement, turn] = fen.split(" ");
-  return `${placement} ${turn} - - 0 1`;
+  return `${placement} ${turn} - ${enPassant} 0 1`;
 }
 
 const input = (values) => new URLSearchParams(values);
@@ -66,6 +66,76 @@ test("reject impossible boards without an engine and distinguish mate from draw"
   const checked = "4k3/8/8/8/8/8/4R3/4K3 b - - 0 37";
   assert.deepEqual(hintPosition(input({ fen: checked })), { fen: checked, turn: "b", terminal: null });
   assert.equal(hintPosition(input({ moves: "f3,e5,g4,Qh4#" })).terminal, "checkmate");
+});
+
+test("castling rights need their king and matching rook on the home squares", () => {
+  const cases = [
+    ["4k3/8/8/8/8/8/8/4K2R w K - 0 1", true],
+    ["r3k3/8/8/8/8/8/8/4K3 w K - 0 1", false],
+    ["r3k3/8/8/8/8/8/8/3K3R w K - 0 1", false],
+    ["4k3/8/8/8/8/8/8/R3K3 w K - 0 1", false],
+    ["4k3/8/8/8/8/8/8/4K2r w K - 0 1", false],
+    ["4k3/8/8/8/8/8/8/4K2N w K - 0 1", false],
+    ["4k3/8/8/8/8/8/8/R3K3 w Q - 0 1", true],
+    ["4k3/8/8/8/8/8/8/4K2R w Q - 0 1", false],
+    ["r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", true],
+    ["r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1", true],
+    ["4k3/8/8/8/8/8/8/R3K2R b k - 0 1", false],
+    ["4k3/8/8/8/8/8/8/R3K2R b q - 0 1", false],
+    ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", true],
+    ["4kr2/8/8/8/8/8/8/4K2R w K - 0 1", true],
+  ];
+  for (const [fen, valid] of cases) {
+    assert.equal(playableFen(fen), valid, fen);
+    if (valid) assert.equal(hintPosition(input({ fen })).fen, fen);
+    else assert.throws(() => hintPosition(input({ fen })), /invalid position/, fen);
+  }
+});
+
+test("en passant needs the moved pawn, an empty target and an empty origin", () => {
+  const cases = [
+    ["4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 3", true],
+    ["4k3/8/8/4P3/8/8/8/4K3 w - d6 0 2", false],
+    ["4k3/8/8/3P4/8/8/8/4K3 w - d6 0 2", false],
+    ["4k3/8/3p4/3pP3/8/8/8/4K3 w - d6 0 2", false],
+    ["4k3/3p4/8/3pP3/8/8/8/4K3 w - d6 0 2", false],
+    ["4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 2", true],
+    ["4k3/8/8/8/8/8/4P3/4K3 b - e3 0 2", false],
+    ["4k3/8/8/8/4P3/8/8/4K3 b - e6 0 2", false],
+  ];
+  for (const [fen, valid] of cases) {
+    assert.equal(playableFen(fen), valid, fen);
+    if (valid) assert.equal(hintPosition(input({ fen })).fen, fen);
+    else assert.throws(() => hintPosition(input({ fen })), /invalid position/, fen);
+  }
+  // No adjacent capturer, or a pinned capturer: a valid double push still yields no legal capture.
+  for (const placement of ["4k3/8/8/3p4/8/8/P7/4K3", "k3r3/8/8/3pP3/8/8/8/4K3"]) {
+    const result = hintPosition(input({ fen: `${placement} w - d6 0 2` }));
+    assert.equal(result.fen, `${placement} w - - 0 2`);
+  }
+});
+
+test("short FENs, matching board reads and SAN replays keep legal special moves", () => {
+  assert.equal(playableFen("4k3/8/8/8/8/8/8/4K3 w - -"), true);
+  assert.equal(
+    hintPosition(input({ fen: "4k3/8/8/8/8/8/8/4K3 w - -" })).fen,
+    "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+  );
+
+  const moves = ["e4", "a6", "e5", "d5"];
+  const expected = replay(moves);
+  assert.match(expected, / d6 /);
+  const observed = observedFen(expected, "d6");
+  assert.equal(hintPosition(input({ moves, boardFen: observed })).fen, expected);
+  assert.throws(
+    () => hintPosition(input({ moves, boardFen: observedFen(expected, "e6") })),
+    /invalid position/
+  );
+
+  const enPassant = [...moves, "exd6"];
+  assert.equal(hintPosition(input({ moves: enPassant })).fen, replay(enPassant));
+  const castling = ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "O-O"];
+  assert.equal(hintPosition(input({ moves: castling })).fen, replay(castling));
 });
 
 test("a Maia 3 sample outside the sole ranked line still has a position evaluation", () => {

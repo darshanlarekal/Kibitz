@@ -31,8 +31,9 @@ const state = {
 const initialFen = new URLSearchParams(window.location.search).get("fen")?.trim();
 if (initialFen) {
   try {
+    // chess.js keeps impossible castling rights and can manufacture a pawn for a stale target.
+    if (!playableFen(initialFen)) throw new Error("invalid position");
     chess.load(initialFen);
-    if (!playableFen(chess.fen())) throw new Error("invalid position");
   } catch {
     chess.reset();
     state.fenError = "Invalid ?fen= parameter in URL; loaded starting position.";
