@@ -4,7 +4,7 @@ import { Markers, MARKER_TYPE } from "cm-chessboard/markers";
 import { Arrows, ARROW_TYPE } from "cm-chessboard/arrows";
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from "cm-chessboard/promotion";
 import { Engine } from "./engine.js";
-import { QUALITY, studyPgn } from "./study.js";
+import { QUALITY, Study, studyPgn } from "./study.js";
 import { playableFen } from "./hint.js";
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 const ENGINE_URL = "/node_modules/stockfish/bin/stockfish-19-lite-single.js";
 
 const chess = new Chess();
+const study = new Study(chess);
 const engine = new Engine(ENGINE_URL);
 
 // fen -> { whiteCp | whiteMate, bestUci }
@@ -24,8 +25,6 @@ const state = {
   status: "loading",
   everAnalyzed: false,
   pending: null, // the move waiting for the engine's verdict
-  log: [], // { number, san, color, quality, loss, bestSan }
-  lastMove: null,
   fenError: null,
 };
 
@@ -129,22 +128,14 @@ $("move-form").addEventListener("submit", (event) => {
 
 function playMove(from, to, promotion) {
   if (chess.isGameOver()) return;
-  const beforeFen = chess.fen();
-  const number = chess.moveNumber();
-  const move = chess.move({ from, to, promotion });
-  if (!move) return;
+  study.play({ from, to, promotion });
+  showPosition(true);
+}
 
-  state.log.push({ number, san: move.san, color: move.color, quality: null, loss: null, bestSan: null });
-  state.pending = {
-    index: state.log.length - 1,
-    beforeFen,
-    afterFen: chess.fen(),
-    color: move.color,
-    uci: `${move.from}${move.to}${move.promotion || ""}`,
-  };
-  syncLastMove();
-
-  syncBoard();
+function showPosition(animate) {
+  const last = study.current;
+  state.pending = last && !last.quality ? last : null;
+  syncBoard(animate);
   render();
   analyzePosition();
 }
@@ -178,7 +169,7 @@ async function analyzePosition() {
       : await evaluate(fen, depth, token);
     if (token !== state.token) return;
     if (pending) {
-      const before = await evaluate(pending.beforeFen, depth, token);
+      const before = await evaluate(pending.before, depth, token);
       if (token !== state.token) return;
       classifyMove(pending, before, after);
     }
@@ -192,14 +183,13 @@ async function analyzePosition() {
   render();
 }
 
-function classifyMove(pending, before, after) {
-  const sign = pending.color === "w" ? 1 : -1;
+function classifyMove(record, before, after) {
+  const sign = record.color === "w" ? 1 : -1;
   const loss = Math.max(0, (scoreOf(before) - scoreOf(after)) * sign);
-  const record = state.log[pending.index];
   record.loss = loss;
-  record.enginePick = pending.uci === before.bestUci;
+  record.enginePick = record.lan === before.bestUci;
   record.quality = qualityOf(loss, record.enginePick);
-  record.bestSan = before.bestUci ? sanForUci(pending.beforeFen, before.bestUci) : null;
+  record.bestSan = before.bestUci ? sanForUci(record.before, before.bestUci) : null;
   state.pending = null;
 }
 
@@ -211,41 +201,34 @@ function qualityOf(loss, enginePick) {
   return "blunder";
 }
 
+function review(ply) {
+  if (board.isPromotionDialogShown() || !study.seek(ply)) return;
+  const focus = document.activeElement;
+  board.cancelMoveInput();
+  showPosition(false);
+  if (focus === $("undo") && focus.disabled) $("redo").focus();
+  if (focus === $("redo") && focus.disabled) $("undo").focus();
+}
+
 function undo() {
-  if (!state.log.length) return;
-  chess.undo();
-  state.log.pop();
-  state.pending = null;
-  syncLastMove();
-  syncBoard();
-  render();
-  analyzePosition();
+  review(study.ply - 1);
 }
 
 function newGame() {
-  chess.reset();
-  state.log = [];
-  state.pending = null;
-  state.lastMove = null;
+  if (board.isPromotionDialogShown()) return;
+  board.cancelMoveInput();
+  study.reset();
   state.fenError = null;
-  syncBoard();
   board.setOrientation(COLOR.white);
-  render();
-  analyzePosition();
+  showPosition(true);
 }
 
 function flip() {
   board.setOrientation(board.getOrientation() === COLOR.white ? COLOR.black : COLOR.white);
 }
 
-function syncLastMove() {
-  const history = chess.history({ verbose: true });
-  const last = history[history.length - 1];
-  state.lastMove = last ? { from: last.from, to: last.to } : null;
-}
-
-function syncBoard() {
-  board.setPosition(chess.fen(), true);
+function syncBoard(animate) {
+  board.setPosition(chess.fen(), animate);
   moveInput.value = "";
   clearMoveError();
   describeBoard();
@@ -323,7 +306,8 @@ function setStatus(status) {
 }
 
 function render() {
-  const entry = analysis.get(chess.fen());
+  const cached = analysis.get(chess.fen());
+  const entry = cached?.depth === state.depth ? cached : null;
   const gameOver = chess.isGameOver();
 
   $("turn-dot").className = "turn-dot" + (gameOver ? " none" : chess.turn() === "b" ? " black" : "");
@@ -340,7 +324,8 @@ function render() {
     $("eval-text").textContent = evalText(entry);
   }
 
-  $("undo").disabled = $("save-pgn").disabled = state.log.length === 0;
+  $("undo").disabled = $("save-pgn").disabled = study.ply === 0;
+  $("redo").disabled = $("review-note").hidden = study.ply === study.log.length;
 
   renderHint(entry, gameOver);
   renderFeedback();
@@ -391,11 +376,11 @@ function renderHint(entry, gameOver) {
 function renderFeedback() {
   const box = $("feedback");
   if (state.pending) {
-    box.innerHTML = `<p class="thinking">Checking ${state.log[state.pending.index].san}…</p>`;
+    box.innerHTML = `<p class="thinking">Checking ${state.pending.san}…</p>`;
     return;
   }
 
-  const last = state.log[state.log.length - 1];
+  const last = study.current;
   if (!last) {
     box.innerHTML = state.fenError
       ? `<p class="hint-note">${state.fenError}</p>`
@@ -425,37 +410,75 @@ function renderFeedback() {
     </div>`;
 }
 
-function renderMoves() {
-  $("moves-empty").hidden = state.log.length > 0;
-  const rows = [];
-  for (let i = 0; i < state.log.length; i++) {
-    const first = state.log[i];
-    const white = first.color === "w" ? first : null;
-    const black = white ? state.log[++i] : first;
-    rows.push(`<li value="${first.number}">
-      <span class="move-num">${first.number}${white ? "." : "..."}</span>
-      ${white ? moveCell(white) : "<span></span>"}
-      ${black ? moveCell(black) : "<span></span>"}
-    </li>`);
+const moves = $("moves");
+let listedEnd;
+
+function appendMove(record, ply) {
+  if (record.color === "w" || !moves.lastElementChild) {
+    const row = document.createElement("li");
+    row.value = record.number;
+    const number = document.createElement("span");
+    number.className = "move-num";
+    number.textContent = `${record.number}${record.color === "w" ? "." : "..."}`;
+    row.append(number);
+    if (record.color === "b") row.append(document.createElement("span"));
+    moves.append(row);
   }
-  const list = $("moves");
-  list.innerHTML = rows.join("");
-  list.scrollTop = list.scrollHeight;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "move-cell";
+  button.dataset.ply = ply;
+  button.textContent = record.san;
+  const label = `${record.number}. ${record.color === "w" ? "White" : "Black"} ${record.san}`;
+  button.setAttribute("aria-label", label);
+  if (record.quality) showGrade(button, record);
+  moves.lastElementChild.append(button);
 }
 
-function moveCell(record) {
-  const quality = record.quality ? QUALITY[record.quality] : null;
-  return `<span class="move-cell"><span>${record.san}</span>${
-    quality ? `<span class="move-glyph ${quality.tone}">${quality.glyph}</span>` : ""
-  }</span>`;
+function showGrade(button, record) {
+  const quality = QUALITY[record.quality];
+  const glyph = document.createElement("span");
+  glyph.className = `move-glyph ${quality.tone}`;
+  glyph.textContent = quality.glyph;
+  button.append(glyph);
+  button.setAttribute("aria-label", `${button.getAttribute("aria-label")}, ${quality.label}`);
+}
+
+function renderMoves() {
+  const { log, ply, current } = study;
+  // Only a branch or reset invalidates earlier rows. Navigation and grades keep keyboard focus.
+  if (listedEnd !== log.at(-1)) {
+    if (log.length && listedEnd === log.at(-2)) {
+      appendMove(log.at(-1), log.length);
+    } else {
+      moves.replaceChildren();
+      log.forEach((record, i) => appendMove(record, i + 1));
+    }
+    listedEnd = log.at(-1);
+    $("moves-empty").hidden = log.length > 0;
+  }
+
+  const previous = moves.querySelector("[aria-current]");
+  const selected = moves.querySelector(`[data-ply="${ply}"]`);
+  if (previous !== selected) {
+    previous?.removeAttribute("aria-current");
+    selected?.setAttribute("aria-current", "step");
+    const row = selected?.parentElement;
+    if (!row) moves.scrollTop = 0;
+    else if (row.offsetTop < moves.scrollTop) moves.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > moves.scrollTop + moves.clientHeight) {
+      moves.scrollTop = row.offsetTop + row.offsetHeight - moves.clientHeight;
+    }
+  }
+  if (current?.quality && !selected.querySelector(".move-glyph")) showGrade(selected, current);
 }
 
 function renderMarkers(entry) {
   board.removeArrows();
   board.removeMarkers(MARKER_TYPE.frame);
-  if (state.lastMove) {
-    board.addMarker(MARKER_TYPE.frame, state.lastMove.from);
-    board.addMarker(MARKER_TYPE.frame, state.lastMove.to);
+  if (study.current) {
+    board.addMarker(MARKER_TYPE.frame, study.current.from);
+    board.addMarker(MARKER_TYPE.frame, study.current.to);
   }
   if (state.hints && entry?.bestUci && !chess.isGameOver()) {
     board.addArrow(ARROW_TYPE.default, entry.bestUci.slice(0, 2), entry.bestUci.slice(2, 4));
@@ -489,10 +512,30 @@ function gameOverNote() {
 
 $("new-game").addEventListener("click", newGame);
 $("undo").addEventListener("click", undo);
+$("redo").addEventListener("click", () => review(study.ply + 1));
 $("flip").addEventListener("click", flip);
 
+moves.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-ply]");
+  if (button) review(Number(button.dataset.ply));
+});
+
+moves.addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const ply = Number(event.target.dataset.ply);
+  if (!ply) return;
+  const destination = { ArrowLeft: ply - 1, ArrowRight: ply + 1, Home: 1, End: study.log.length }[event.key];
+  if (destination === undefined) return;
+  event.preventDefault();
+  const target = moves.querySelector(`[data-ply="${destination}"]`);
+  if (target) {
+    review(destination);
+    target.focus();
+  }
+});
+
 $("save-pgn").addEventListener("click", () => {
-  const pgn = studyPgn(chess.getHeaders().FEN, state.log);
+  const pgn = studyPgn(chess.getHeaders().FEN, study.log, study.ply);
   const url = URL.createObjectURL(new Blob([pgn], { type: "application/x-chess-pgn" }));
   const link = document.createElement("a");
   link.href = url;
@@ -529,4 +572,4 @@ render();
 analyzePosition();
 
 // Handy for poking at the app from the console or an automated browser.
-window.kibitz = { chess, board, playMove, undo, newGame, state };
+window.kibitz = { chess, board, playMove, undo, newGame, study, state };

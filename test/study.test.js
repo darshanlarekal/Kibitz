@@ -1,7 +1,93 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Chess } from "chess.js";
-import { studyPgn } from "../study.js";
+import { Study, studyPgn } from "../study.js";
+
+test("review preserves annotations, but only exports the displayed line", () => {
+  const chess = new Chess();
+  const study = new Study(chess);
+  for (const san of ["f3", "e5", "g4", "Qh4#"]) study.play(san);
+  study.current.quality = "best";
+  study.seek(2);
+  assert.equal(chess.isGameOver(), false);
+  assert.equal(study.current.san, "e5");
+  const exported = new Chess();
+  exported.loadPgn(studyPgn(undefined, study.log, study.ply), { strict: true });
+  assert.deepEqual(exported.history(), ["f3", "e5"]);
+  assert.equal(exported.getHeaders().Result, "*");
+  assert.deepEqual(exported.getComments(), []);
+  study.play({ from: "g2", to: "g4" });
+  assert.equal(study.seek(4), true);
+  assert.equal(chess.isCheckmate(), true);
+  assert.equal(study.current.quality, "best");
+  assert.match(studyPgn(undefined, study.log, study.ply), /Qh4# \{Best\.\} 0-1/);
+});
+
+test("only a different legal move replaces a continuation, and reset forgets it", () => {
+  const chess = new Chess();
+  const study = new Study(chess);
+  for (const san of ["e4", "e5", "Nf3", "Nc6"]) study.play(san);
+  study.seek(1);
+  assert.throws(() => study.play("Qh5"), /Invalid move/);
+  assert.equal(study.seek(4), true);
+  assert.deepEqual(chess.history(), ["e4", "e5", "Nf3", "Nc6"]);
+  study.seek(1);
+  study.play("c5");
+  assert.equal(study.seek(3), false);
+  assert.deepEqual(chess.history(), ["e4", "c5"]);
+  assert.deepEqual(study.log.map(({ san }) => san), ["e4", "c5"]);
+  study.seek(0);
+  assert.equal(study.seek(-1), false);
+  study.reset();
+  assert.equal(study.seek(1), false);
+  assert.equal(study.current, undefined);
+  assert.equal(chess.fen(), new Chess().fen());
+});
+
+test("seeking from an imported position restores castling, en passant, and promotion choices", () => {
+  for (const [fen, sans] of [
+    ["r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 37", ["O-O", "O-O-O"]],
+    ["4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", ["exd6", "Kd7"]],
+    ["4k3/P7/8/8/8/8/8/4K3 w - - 0 1", ["a8=N"]],
+  ]) {
+    const chess = new Chess(fen);
+    const study = new Study(chess);
+    for (const san of sans) study.play(san);
+    const end = chess.fen();
+    study.seek(0);
+    assert.equal(chess.fen(), fen);
+    assert.equal(study.current, undefined);
+    study.seek(sans.length);
+    assert.equal(chess.fen(), end);
+    assert.deepEqual(chess.history(), sans);
+    const copy = new Chess();
+    copy.loadPgn(studyPgn(chess.getHeaders().FEN, study.log, study.ply), { strict: true });
+    assert.equal(copy.fen(), end);
+    assert.equal(copy.getHeaders().FEN, fen);
+    if (sans[0] === "a8=N") {
+      study.seek(0);
+      study.play("a8=R+");
+      assert.equal(study.current.san, "a8=R+");
+      assert.equal(chess.isGameOver(), false);
+    }
+  }
+});
+
+test("jumping back and forward restores repetition without inventing a draw on a branch", () => {
+  const chess = new Chess();
+  const study = new Study(chess);
+  const cycle = ["Nf3", "Nf6", "Ng1", "Ng8"];
+  for (const san of [...cycle, ...cycle]) study.play(san);
+  assert.equal(chess.isThreefoldRepetition(), true);
+  study.seek(1);
+  assert.equal(chess.isThreefoldRepetition(), false);
+  study.seek(8);
+  assert.equal(chess.isThreefoldRepetition(), true);
+  study.seek(6);
+  study.play("e4");
+  assert.equal(chess.isGameOver(), false);
+  assert.equal(study.seek(8), false);
+});
 
 function roundTrip(fen, log, result) {
   const original = new Chess(fen);
