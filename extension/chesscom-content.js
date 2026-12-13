@@ -1124,18 +1124,19 @@
     analysisLink.addEventListener("focus", syncPositionActions);
 
     container.append(button, panel, announcement);
-    const fitPanel = () => {
-      const compact = container.clientWidth <= 480 || matchMedia("(pointer: coarse)").matches;
+    applyUiPosition(container);
+    applyUiState(container);
+    syncPanel();
+
+    panelResize?.disconnect();
+    const pointer = matchMedia("(pointer: coarse)");
+    panelResize = new ResizeObserver(([entry]) => {
+      const compact = entry.contentRect.width <= 480 || pointer.matches;
       button.classList.toggle("kibitz-compact", compact);
       panel.classList.toggle("kibitz-compact", compact);
       applyUiPosition(container);
-    };
-    panelResize?.disconnect();
-    panelResize = new ResizeObserver(fitPanel);
+    });
     panelResize.observe(container);
-    fitPanel();
-    applyUiState(container);
-    syncPanel();
   }
 
   function applyConfig(next) {
