@@ -460,6 +460,17 @@ for what happens when you open a position on lichess.org.
 
 ## Troubleshooting
 
+To report a problem, open the toolbar popup on the affected tab and choose
+**Copy diagnostics**. Paste the JSON into the bug report after reviewing it.
+It includes versions, site access, available engines, queue and search state,
+and the last hint request status. A `null` value means the information wasn't
+available. `search-timeout` means a search hit the server's time limit and
+the engine hasn't completed another search since.
+
+The default report excludes positions, moves and page URLs. **Copy with FEN**
+adds the current position for cases you can share. Neither button uploads
+the report.
+
 No arrows:
 
 1. Make sure the server is running: `npm start`, or option `6` in the setup
@@ -585,6 +596,7 @@ and it also supports chess.com.
 - `extension/manifest.json` - shared MV3 manifest; the Firefox build changes
   the background declaration and adds the Gecko settings.
 - `extension/popup.html`, `popup.css`, `popup.js` - toolbar popup.
+- `extension/diagnostics.js` - fields included in copied diagnostic reports.
 - `extension/icons/` - toolbar and store icons.
 - `scripts/build-extension.mjs` - builds both content scripts.
 - `scripts/build-chromium.mjs` - builds the Chromium folder and zip.

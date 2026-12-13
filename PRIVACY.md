@@ -24,6 +24,11 @@ or remote Kibitz service.
 - **Open analysis** sends the current position (FEN) and board orientation
   to `lichess.org` in the URL when you click it. The URL may also appear
   in your browser history.
+- **Copy diagnostics** writes extension and browser versions, extension ID,
+  permission state, local server and engine details, and hint request status
+  to the clipboard. It excludes positions, moves, page URLs and raw errors.
+  **Copy with FEN** adds the current position to that copy only. Kibitz
+  doesn't save or upload either report.
 - The setup scripts download engines and model weights from their upstream
   projects. Those requests are setup downloads, not telemetry.
 - The standalone board at `http://localhost:4173` runs Stockfish in your

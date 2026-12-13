@@ -330,6 +330,28 @@ input[type="checkbox"] {
   text-decoration: underline;
 }
 
+.diagnostic-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.diagnostic-actions button {
+  min-height: 34px;
+  border-color: #625544;
+}
+
+.diagnostic-actions button[aria-disabled] {
+  cursor: wait;
+  color: #a89c86;
+}
+
+@media (pointer: coarse) {
+  .diagnostic-actions button {
+    min-height: 44px;
+  }
+}
+
 .confirm-dialog {
   width: calc(100% - 32px);
   max-width: 268px;
