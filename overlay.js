@@ -581,6 +581,7 @@
   }
 
   const STYLE_ID = "kibitz-overlay-style";
+  let panelResize;
 
   function ensureStyle() {
     if (document.getElementById(STYLE_ID)) return;
@@ -645,13 +646,30 @@
       .kibitz-ui-hidden > .kibitz-panel,
       .kibitz-ui-hidden > svg.kibitz-overlay,
       .kibitz-arrows-hidden > svg.kibitz-overlay { display:none !important; }
+      .kibitz-touch-actions { display:none; }
+      .kibitz-toggle.kibitz-compact { width:44px; height:44px; font-size:15px; opacity:.9; }
+      .kibitz-panel.kibitz-compact { box-sizing:border-box; width:min(352px, 100% - 16px); padding:10px; gap:6px;
+        max-height:min(var(--kibitz-room), 100vh - 72px); overflow-y:auto; overscroll-behavior:contain; color-scheme:dark; }
+      .kibitz-compact > * { flex-shrink:0; }
+      .kibitz-compact .kibitz-row { flex-wrap:wrap; gap:4px; font-size:13px; }
+      .kibitz-compact .kibitz-row label { flex:1; display:flex; align-items:center; min-height:44px; }
+      .kibitz-compact :is(select, .kibitz-btn, .kibitz-seg button) { min-height:44px; font-size:13px; }
+      .kibitz-compact .kibitz-seg button { width:44px; }
+      .kibitz-compact input[type=checkbox] { width:24px; height:24px; }
+      .kibitz-compact .kibitz-touch-actions { display:flex; gap:6px; }
+      .kibitz-touch-actions button { flex:1; }
+      .kibitz-touch-actions button[hidden], .kibitz-compact .kibitz-keys { display:none; }
     `;
     document.head.appendChild(style);
   }
 
   function positionPanel(container, button, panel) {
+    if (panel.hidden) return;
     const cw = container.getBoundingClientRect();
     const bw = button.getBoundingClientRect();
+    // Reserve the edge inset and the gap on the roomier side of the draggable K.
+    const room = Math.max(cw.bottom - bw.bottom, bw.top - cw.top) - 14;
+    panel.style.setProperty("--kibitz-room", `${Math.max(0, Math.floor(room))}px`);
     const panelWidth = panel.offsetWidth || 208;
     const panelHeight = panel.offsetHeight || 260;
     let left = bw.left - cw.left;
@@ -696,6 +714,7 @@
     if (!button || !panel) return;
     panel.hidden = !panel.hidden;
     button.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) panel.scrollTop = 0;
     syncPanel();
     applyUiPosition(container);
     const focus = panel.hidden ? button : panel.querySelector("#kibitz-pause");
@@ -710,6 +729,16 @@
   function toggleArrows() {
     arrowsHidden = !arrowsHidden;
     applyUiState(findBoard()?.parentElement);
+    const button = document.querySelector("#kibitz-arrows");
+    if (button) button.textContent = arrowsHidden ? "Show arrows" : "Hide arrows";
+  }
+
+  function canResample() {
+    return String(config.engine || "").startsWith("maia3-") && Number(config.maia3Temp) > 0;
+  }
+
+  function resample() {
+    globalThis.__kibitzDriver?.refresh?.({ resample: true });
   }
 
   function togglePaused() {
@@ -749,11 +778,9 @@
     } else if (key === "x") {
       event.preventDefault();
       togglePaused();
-    } else if (key === "r") {
-      if (String(config.engine || "").startsWith("maia3") && (Number(config.maia3Temp) || 0) > 0) {
-        event.preventDefault();
-        globalThis.__kibitzDriver?.refresh?.({ resample: true });
-      }
+    } else if (key === "r" && canResample()) {
+      event.preventDefault();
+      resample();
     }
   }
 
@@ -971,6 +998,17 @@
     pauseButton.type = "button";
     pauseButton.id = "kibitz-pause";
 
+    const touchActions = make("div", "kibitz-touch-actions");
+    const arrowsButton = make("button", "kibitz-btn", arrowsHidden ? "Show arrows" : "Hide arrows");
+    arrowsButton.type = "button";
+    arrowsButton.id = "kibitz-arrows";
+    arrowsButton.addEventListener("click", toggleArrows);
+    const resampleButton = make("button", "kibitz-btn", "Re-sample");
+    resampleButton.type = "button";
+    resampleButton.id = "kibitz-resample";
+    resampleButton.addEventListener("click", resample);
+    touchActions.append(arrowsButton, resampleButton);
+
     const clockNote = make("p", "kibitz-clock-note");
     clockNote.hidden = true;
     const keysNote = make("div", "kibitz-keys", "H hide · A arrows · P panel · X pause · R re-sample");
@@ -990,6 +1028,7 @@
       odds,
       makeRow("Hints", "kibitz-pause", pauseButton),
       movesRow,
+      touchActions,
       makeRow("Engine", "kibitz-engine", engineSelect),
       maia3Row,
       makeRow("Opponent hints", "kibitz-opp", opponentInput),
@@ -1070,6 +1109,16 @@
     applyUiPosition(container);
     applyUiState(container);
     syncPanel();
+
+    panelResize?.disconnect();
+    const pointer = matchMedia("(pointer: coarse)");
+    panelResize = new ResizeObserver(([entry]) => {
+      const compact = entry.contentRect.width <= 480 || pointer.matches;
+      button.classList.toggle("kibitz-compact", compact);
+      panel.classList.toggle("kibitz-compact", compact);
+      applyUiPosition(container);
+    });
+    panelResize.observe(container);
   }
 
   function applyConfig(next) {
@@ -1081,6 +1130,9 @@
   function syncPanel() {
     const panel = document.querySelector(".kibitz-panel");
     if (!panel) return;
+    const resampleButton = panel.querySelector("#kibitz-resample");
+    resampleButton.hidden = !canResample();
+    resampleButton.disabled = Boolean(config.paused);
     const pauseBtn = panel.querySelector("#kibitz-pause");
     if (pauseBtn) {
       const paused = Boolean(config.paused);
@@ -1244,6 +1296,7 @@
     },
     destroy: () => {
       observer?.disconnect();
+      panelResize?.disconnect();
       clearInterval(upkeepTimer);
       if (storageListener) {
         try {

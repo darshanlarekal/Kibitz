@@ -88,6 +88,14 @@ its notes.
 Release files are listed in `SHA256SUMS.txt`; verify them with
 `sha256sum -c SHA256SUMS.txt`.
 
+**Firefox for Android 142+:** the server must be reachable at `127.0.0.1:4173`
+on the phone. Installing the extension alone does not connect to a computer
+on your network. For a signed release, save the `.xpi` to the device. Under
+Settings → About Firefox, tap the Firefox logo five times, then go back to
+Settings → Install Extension from File. Select the XPI and tap Add.
+See [Mozilla's Android instructions](https://extensionworkshop.com/documentation/publish/install-self-distributed/#install-addon-from-file-android).
+Local builds are unsigned.
+
 ---
 
 ## Quick start
@@ -290,6 +298,11 @@ controls.
   For example: `Nf3 Nc6 Bb5 (+0.3)`. Maia may return just one move. The
   button is unavailable when there is no current hint for the coached side.
 - Hints (Active / Paused): K panel toggle to pause or resume hint requests.
+
+On touchscreens and narrow boards, tap `K` to open or close the panel.
+Tap **Active** to pause hints or **Hide arrows** to keep the odds without
+the arrows. With Maia 3 temperature above zero, tap **Re-sample** for
+another suggestion. Scroll inside the panel for the remaining controls.
 
 Keyboard shortcuts:
 
