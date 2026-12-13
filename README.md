@@ -283,6 +283,10 @@ controls.
 - Maia 3 Temperature and Top P: toolbar popup only. The K panel shows the
   rating but not the sampling controls.
 - Copy FEN and Open analysis: K panel and toolbar popup.
+- Copy line: in the extension's K panel, copy the first hint and its
+  continuation in algebraic notation, with the position score when available.
+  For example: `Nf3 Nc6 Bb5 (+0.3)`. Maia may return just one move. The
+  button is unavailable when there is no current hint for the coached side.
 - Hints (Active / Paused): K panel toggle to pause or resume hint requests.
 
 Keyboard shortcuts:

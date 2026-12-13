@@ -615,6 +615,8 @@
       .kibitz-odds-legend { display:flex; justify-content:space-between; font:500 11px/1 system-ui, sans-serif; color:#a89c86; }
       .kibitz-odds-legend b { color:#f1e8d5; font-weight:600; }
       .kibitz-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+      .kibitz-actions #kibitz-copy-line + a { grid-column:1 / -1; }
+      .kibitz-actions .kibitz-btn:focus-visible { outline:2px solid #d9a84e; outline-offset:1px; }
       .kibitz-btn { display:inline-flex; align-items:center; justify-content:center; padding:5px 6px; border-radius:5px;
         border:1px solid #463d2e; background:#1b1710; color:#f1e8d5; font:500 11px/1.2 system-ui, sans-serif;
         text-decoration:none; cursor:pointer; }
@@ -1084,6 +1086,7 @@
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
       analysisLink.href = analysisUrl(fen);
+      globalThis.__kibitzDriver?.syncLineAction(copyFenBtn);
     }
     select.value = String(config.depth);
     void refreshEngineOptions();

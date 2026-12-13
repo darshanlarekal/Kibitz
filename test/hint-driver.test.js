@@ -20,7 +20,11 @@ function startDriver(fetchHint = () => response(hint(80))) {
     crypto: { randomUUID: () => "test-tab" },
     document: {
       body: {}, addEventListener: noop, removeEventListener: noop,
-      querySelector: (selector) => selector === "svg.kibitz-overlay" ? svg : state.odds ? null : {},
+      querySelector: (selector) => {
+        if (selector === "svg.kibitz-overlay") return svg;
+        if (selector === ".kibitz-panel .kibitz-odds[hidden]" && !state.odds) return {};
+        return null;
+      },
     },
     window: { addEventListener: noop, removeEventListener: noop },
     MutationObserver: class { observe() {} disconnect() {} },
@@ -121,6 +125,67 @@ test("a finished game can have an empty SVG even on the coached turn", async () 
   await driver.tick();
   await driver.tick();
   assert.equal(draws.length, 1);
+});
+
+test("copying follows the coached position, even before the next poll or during a drag", async () => {
+  const { driver, state, config, requests } = startDriver(() => response({
+    ...hint(-20), variation: "e5 Nf3 Nc6", eval: { text: "−0.2" },
+  }));
+  assert.equal(driver.currentLine(), null);
+  await driver.tick();
+  assert.equal(driver.currentLine(), null);
+  config.showOpponent = true;
+  await driver.tick();
+  assert.equal(driver.currentLine(), "e5 Nf3 Nc6 (−0.2)");
+  state.position = { transient: true };
+  assert.equal(driver.currentLine(), null);
+  await driver.tick();
+  state.position = { boardFen: fen };
+  await driver.tick();
+  assert.equal(driver.currentLine(), "e5 Nf3 Nc6 (−0.2)");
+  assert.equal(requests.length, 1);
+  state.position = { moves: ["d4"] };
+  assert.equal(driver.currentLine(), null);
+  state.position = { boardFen: fen };
+  driver.refresh({ resample: true });
+  assert.equal(driver.currentLine(), null);
+  await driver.tick();
+  config.paused = true;
+  assert.equal(driver.currentLine(), null);
+});
+
+test("copy never offers a stale line after a failure, game end or engine switch", async () => {
+  const { driver, config, state } = startDriver((query, count) => {
+    if (count === 1) return response({ ...hint(0), variation: "c5" });
+    if (count === 2) return { ok: false, status: 503 };
+    return response({ ...hint(0), terminal: "draw", lines: [], eval: null });
+  });
+  state.color = "b";
+  await driver.tick();
+  assert.equal(driver.currentLine(), "c5");
+  config.engine = "lite";
+  assert.equal(driver.currentLine(), null);
+  config.engine = "maia3-5m";
+  driver.refresh({ resample: true });
+  await driver.tick();
+  assert.equal(driver.currentLine(), null);
+  await driver.tick();
+  assert.equal(driver.currentLine(), null);
+});
+
+test("a failed deep search retires the quick line even when the arrows remain", async () => {
+  let quickLine;
+  const { driver, state, config } = startDriver((query, count) => {
+    if (count === 1) return response({ ...hint(0), engine: "lite", variation: "e5 Nf3" });
+    quickLine = driver.currentLine();
+    return { ok: false, status: 503 };
+  });
+  config.engine = "lite";
+  state.color = "b";
+  await driver.tick();
+  assert.equal(quickLine, "e5 Nf3");
+  assert.equal(driver.currentLine(), null);
+  assert.equal(state.arrows, true);
 });
 
 test("an unsupported variant never reaches the engine", async () => {
