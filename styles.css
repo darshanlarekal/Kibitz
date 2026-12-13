@@ -196,17 +196,39 @@ body {
 }
 
 .cm-chessboard .arrow-success {
-  fill: var(--brass);
-  opacity: 0.85;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px var(--ink));
+  opacity: 0.9;
 }
 
-.cm-chessboard .marker-frame-primary {
-  stroke: var(--brass);
+.cm-chessboard .arrow-success .arrow-head {
+  fill: var(--brass-bright);
 }
 
-.cm-chessboard .marker-circle-primary {
-  fill: var(--brass);
-  opacity: 0.45;
+.cm-chessboard .arrow-success .arrow-line {
+  stroke: var(--brass-bright);
+  opacity: 1;
+}
+
+.cm-chessboard .markers .marker.marker-frame {
+  stroke: #634119;
+  opacity: 0.9;
+}
+
+.cm-chessboard .markers .marker.marker-dot {
+  fill: var(--ink);
+  opacity: 0.38;
+}
+
+.cm-chessboard.kibitz .promotion-dialog-group .promotion-dialog {
+  fill: var(--parchment);
+  fill-opacity: 1;
+  stroke: var(--line-strong);
+}
+
+.cm-chessboard.kibitz .promotion-dialog-button-group:focus .promotion-dialog-button {
+  stroke: var(--ink);
+  stroke-width: 2px;
 }
 
 /* Turn line */
