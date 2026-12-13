@@ -1,5 +1,17 @@
 // Site adapters supply board detection and turn evidence; this owns request and display state.
 (() => {
+  function spokenHint(hint) {
+    if (hint.terminal) return hint.terminal;
+    const move = hint.best || hint.lines?.[0];
+    if (!move?.uci) return "";
+    const best = `Best ${move.san || move.uci}.`;
+    const { whitePovMate: mate, whitePovCp: cp } = hint.eval || {};
+    if (Number.isFinite(mate)) return `${best} ${mate > 0 ? "White" : "Black"} mates in ${Math.abs(mate)}.`;
+    if (!Number.isFinite(cp)) return best;
+    const pawns = (Math.abs(cp) / 100).toFixed(1);
+    return pawns === "0.0" ? `${best} Even.` : `${best} ${cp > 0 ? "White" : "Black"} ahead by ${pawns}.`;
+  }
+
   globalThis.__kibitzStartDriver = ({ boardSelector, boardMutation, boardSignature, turnFromClock }) => {
     globalThis.__kibitzDriver?.destroy?.();
     const CLIENT = crypto.randomUUID();
@@ -92,6 +104,29 @@
       return query.fen || query.boardFen || null;
     }
 
+    let announcedIn = null;
+
+    function announce(text) {
+      const region = document.querySelector(".kibitz-announcement");
+      if (region && region.textContent !== text) region.textContent = text;
+      return region;
+    }
+
+    function announceHint(overlay) {
+      if (!lastDrawn.terminal && overlay.myTurn?.(lastDrawn.turn) === false) {
+        announcedIn = null;
+        return announce("");
+      }
+      // Clock thresholds may change search depth without changing the position.
+      if (announcedIn?.isConnected) return;
+      announcedIn = announce(spokenHint(lastDrawn));
+    }
+
+    function showError(overlay, message) {
+      overlay.draw({ error: true, message });
+      announce(message);
+    }
+
     function cancelPending() {
       if (!pending) return;
       generation++;
@@ -101,6 +136,7 @@
     }
 
     function forgetDisplay() {
+      announcedIn = null;
       lastDrawn = null;
       lastPositionKey = "";
       lastAppearance = "";
@@ -112,6 +148,7 @@
       lastKey = "";
       forgetDisplay();
       overlay?.clear?.();
+      announce("");
       status("paused");
     }
 
@@ -139,12 +176,13 @@
         forgetDisplay();
         if (resolved?.unsupported || ++noPositionCount > 10) {
           if (lastKey !== "unsupported" || overlay.isEmpty?.()) {
-            overlay.draw({ error: true, message: "position unsupported" });
+            showError(overlay, "position unsupported");
           }
           lastKey = "unsupported";
           return status("invalid-position");
         }
         overlay.clear();
+        announce("");
         lastKey = "";
         if (document.querySelector(boardSelector)) schedule(300);
         return status("no-position");
@@ -171,10 +209,14 @@
         // Empty arrows are intentional on opponent turns. A remounted panel still needs the odds.
         const lostArrows = !lastDrawn.terminal && overlay.isEmpty?.() && overlay.myTurn?.(lastDrawn.turn) !== false;
         const lostOdds = lastDrawn.eval && document.querySelector(".kibitz-panel .kibitz-odds[hidden]");
-        if (appearance !== lastAppearance || lostArrows || lostOdds) overlay.draw(lastDrawn);
+        if (appearance !== lastAppearance || lostArrows || lostOdds) {
+          overlay.draw(lastDrawn);
+          if (!pending && key === lastKey) announceHint(overlay);
+        }
       } else if (key !== lastKey && (lastDrawn || lastKey)) {
         forgetDisplay();
         overlay.clear();
+        announce("");
       }
       lastAppearance = appearance;
       if (key === lastKey) return;
@@ -188,7 +230,7 @@
         if (stale()) return;
         if (!engineOk) {
           forgetDisplay();
-          overlay.draw({ error: true, message: "engine not installed" });
+          showError(overlay, "engine not installed");
           return status("engine-unavailable");
         }
 
@@ -215,11 +257,15 @@
             lastPositionKey = positionKey;
             overlay.draw(hint);
             overlay.refreshPanel?.();
+            if (hint.terminal || pass === depths.at(-1)) announceHint(overlay);
             if (hint.terminal) return status(`game-over:${hint.terminal}`);
             status(`${quick ? "drawn-quick" : "drawn"}:${hint.lines?.length ?? 1}`);
           } catch (error) {
             if (stale()) return;
-            if (!quick) return status(`deep-failed:${error.name}`);
+            if (!quick) {
+              announceHint(overlay);
+              return status(`deep-failed:${error.name}`);
+            }
             if (error.invalid) {
               if (key !== invalidKey) {
                 invalidKey = key;
@@ -227,7 +273,7 @@
               }
               if (++invalidCount > 3) {
                 forgetDisplay();
-                overlay.draw({ error: true, message: "position unsupported" });
+                showError(overlay, "position unsupported");
               } else {
                 lastKey = "";
                 schedule(600);
@@ -236,10 +282,7 @@
             }
             const timedOut = error.name === "TimeoutError" || error.name === "AbortError";
             forgetDisplay();
-            overlay.draw({
-              error: true,
-              message: error.status ? "coach error" : timedOut ? "engine timed out" : "localhost blocked",
-            });
+            showError(overlay, error.status ? "coach error" : timedOut ? "engine timed out" : "localhost blocked");
             status(`fetch-failed:${error.name}`);
             lastKey = "";
             schedule(2000);
@@ -290,6 +333,7 @@
       currentFen,
       refresh({ resample = false } = {}) {
         const overlay = globalThis.__kibitzOverlay;
+        announcedIn = null;
         if (overlay?.config?.paused) return pause(overlay);
         if (resample) {
           cancelPending();

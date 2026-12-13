@@ -15,12 +15,22 @@ function startDriver(fetchHint = () => response(hint(80))) {
   const draws = [];
   const state = { position: { boardFen: fen }, clears: 0, aborts: 0, arrows: false, odds: false, color: "w" };
   const svg = { setAttribute: noop };
+  state.speech = [];
+  const region = {
+    isConnected: true,
+    get textContent() { return state.speech.at(-1) ?? ""; },
+    set textContent(value) { state.speech.push(value); },
+  };
   const env = {
     URLSearchParams,
     crypto: { randomUUID: () => "test-tab" },
     document: {
       body: {}, addEventListener: noop, removeEventListener: noop,
-      querySelector: (selector) => selector === "svg.kibitz-overlay" ? svg : state.odds ? null : {},
+      querySelector(selector) {
+        if (selector === ".kibitz-announcement") return region;
+        if (selector === "svg.kibitz-overlay") return svg;
+        return state.odds ? null : {};
+      },
     },
     window: { addEventListener: noop, removeEventListener: noop },
     MutationObserver: class { observe() {} disconnect() {} },
@@ -28,6 +38,7 @@ function startDriver(fetchHint = () => response(hint(80))) {
     __kibitzOverlay: {
       config,
       position: () => state.position,
+      lowTime: () => state.lowTime,
       isEmpty: () => !state.arrows,
       clear: () => state.clears++,
       draw(data) {
@@ -123,10 +134,64 @@ test("a finished game can have an empty SVG even on the coached turn", async () 
   assert.equal(draws.length, 1);
 });
 
+test("only the final Stockfish recommendation is announced, not low-time searches or repaints", async () => {
+  const { driver, config, state, requests } = startDriver((_query, count) =>
+    response({ ...hint(count === 2 ? -44 : 100), engine: "lite", best: { uci: "e7e5", san: "e5" } }));
+  config.engine = "lite";
+  state.color = "b";
+  await driver.tick();
+  state.lowTime = { depth: 8, multiPv: 1 };
+  await driver.tick();
+  state.arrows = false;
+  await driver.tick();
+  assert.equal(requests.length, 3);
+  assert.deepEqual(state.speech, ["Best e5. Black ahead by 0.4."]);
+  state.position = { moves: ["d4"] };
+  await driver.tick();
+  assert.deepEqual(state.speech.slice(-2), ["", "Best e5. White ahead by 1.0."]);
+});
+
+test("a failed deep search announces the usable quick result", async () => {
+  const { driver, config, state } = startDriver((_query, count) => count === 1
+    ? response({ ...hint(30), engine: "lite", eval: { whitePovMate: 3 } })
+    : { ok: false, error: "timeout" });
+  config.engine = "lite";
+  state.color = "b";
+  await driver.tick();
+  assert.deepEqual(state.speech, ["Best e7e5. White mates in 3."]);
+});
+
+test("opponent hints, re-sampling, pause and retry respect what the user can see", async () => {
+  const { driver, config, state } = startDriver((_query, count) => {
+    if (count > 3) return { ok: false, error: "timeout" };
+    const best = count === 3 ? { uci: "c7c5", san: "c5" } : { uci: "e7e5", san: "e5" };
+    return response({ ...hint(50), best });
+  });
+  await driver.tick();
+  assert.deepEqual(state.speech, []);
+  config.showOpponent = true;
+  driver.refresh();
+  await driver.tick();
+  for (let i = 0; i < 2; i++) {
+    driver.refresh({ resample: true });
+    await driver.tick();
+  }
+  assert.deepEqual(state.speech, ["Best e5. White ahead by 0.5.", "Best c5. White ahead by 0.5."]);
+  config.paused = true;
+  driver.refresh();
+  assert.equal(state.speech.at(-1), "");
+  config.paused = false;
+  await driver.tick();
+  await driver.tick();
+  assert.deepEqual(state.speech.slice(-2), ["", "engine timed out"]);
+});
+
 test("an unsupported variant never reaches the engine", async () => {
   const { driver, state, requests, draws } = startDriver();
   state.position = { unsupported: true };
   await driver.tick();
   assert.equal(requests.length, 0);
   assert.equal(draws[0].message, "position unsupported");
+  await driver.tick();
+  assert.deepEqual(state.speech, ["position unsupported"]);
 });
