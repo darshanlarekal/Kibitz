@@ -6,7 +6,7 @@
   function boardMutation(record) {
     const target = record.target;
     const element = target.nodeType === 1 ? target : target.parentElement;
-    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement")) return false;
+    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement, .kibitz-eval-bar")) return false;
     if (element?.closest?.("wc-chess-board, chess-board, .play-controller-moveList, .move-list")) return true;
     if (element === document.body) return true;
     for (const node of record.addedNodes || []) {

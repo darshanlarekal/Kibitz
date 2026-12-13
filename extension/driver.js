@@ -16,7 +16,7 @@
   function boardMutation(record) {
     const target = record.target;
     const element = target.nodeType === 1 ? target : target.parentElement;
-    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement")) return false;
+    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement, .kibitz-eval-bar")) return false;
     if (element?.closest?.("cg-board, .cg-wrap")) return true;
     if (element === document.body || element?.id === "main-wrap") return true;
     for (const node of record.addedNodes || []) {

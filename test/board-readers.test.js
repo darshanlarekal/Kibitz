@@ -95,6 +95,7 @@ function makePage(site, path = SITES[site].live) {
   runInNewContext(SITES[site].script, env);
   return {
     overlay: env.__kibitzOverlay,
+    document: env.document,
     replace(next) {
       if (board) board.isConnected = false;
       board = next;
@@ -132,6 +133,41 @@ const NAJDORF = "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R";
 const EP_AFTER_D5 = "rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR";
 
 for (const site of Object.keys(SITES)) {
+  test(`${site}: the optional bar follows the panel score through flips, mate and clearing`, () => {
+    const { page, overlay } = open(site, AFTER_E4);
+    const fill = { style: {} };
+    const odds = { querySelector: (selector) => selector === ".kibitz-odds-bar span" ? fill : {} };
+    const bar = { style: {}, firstElementChild: { style: {} } };
+    page.document.querySelector = (selector) => {
+      if (selector === ".kibitz-panel .kibitz-odds") return odds;
+      if (selector === ".kibitz-eval-bar") return bar;
+      return null;
+    };
+    const hint = { turn: "b", eval: { whitePovCp: 100 } };
+    overlay.draw(hint);
+    assert.equal(bar.hidden, true);
+    overlay.configure({ showEvalBar: true });
+    overlay.draw(hint);
+    assert.equal(bar.hidden, false);
+    assert.equal(bar.style.flexDirection, "column-reverse");
+    assert.equal(fill.style.width, "59.1%");
+    assert.equal(bar.firstElementChild.style.height, fill.style.width);
+
+    page.replace(makeBoard(site, AFTER_E4, { flipped: true }));
+    overlay.draw(hint);
+    assert.equal(bar.style.flexDirection, "column");
+    assert.equal(bar.firstElementChild.style.height, fill.style.width);
+    for (const mate of [2, -1]) {
+      overlay.draw({ eval: { whitePovMate: mate } });
+      assert.equal(bar.firstElementChild.style.height, mate > 0 ? "100.0%" : "0.0%");
+    }
+    overlay.draw({ eval: null });
+    assert.equal(bar.hidden, true);
+    overlay.draw(hint);
+    overlay.clear();
+    assert.equal(bar.hidden, true);
+  });
+
   test(`${site}: reads a changed board and takes the turn from the last move`, () => {
     for (const [placement, lastMove, turn] of [
       [NAJDORF, ["a7", "a6"], "w"],
