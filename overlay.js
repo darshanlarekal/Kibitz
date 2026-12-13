@@ -595,8 +595,11 @@
       .kibitz-toggle.dragging { cursor:grabbing; opacity:1; }
       .kibitz-panel { position:absolute; top:40px; right:8px; z-index:12; width:208px; padding:12px; border-radius:10px;
         border:1px solid #463d2e; background:rgba(20,17,12,.96); display:flex; flex-direction:column; gap:10px;
+        max-height:calc(min(var(--kibitz-room, 100%), 100% - 48px) - 26px);
+        overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; color-scheme:dark;
         box-shadow:0 6px 20px rgba(0,0,0,.35); }
       .kibitz-panel[hidden] { display:none; }
+      .kibitz-panel > * { flex:none; }
       .kibitz-panel :focus-visible { outline:2px solid #d9a84e; outline-offset:2px; }
       .kibitz-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
       .kibitz-row { display:flex; align-items:center; justify-content:space-between; gap:10px;
@@ -608,6 +611,7 @@
       .kibitz-seg button.on { background:#d9a84e; border-color:#d9a84e; color:#14110c; }
       .kibitz-panel select { background:#14110c; color:#f1e8d5; border:1px solid #463d2e; border-radius:4px;
         font:500 11px system-ui; padding:2px 4px; }
+      .kibitz-panel select:disabled { opacity:.45; cursor:not-allowed; }
       .kibitz-panel input { accent-color:#d9a84e; margin:0; }
       .kibitz-odds { display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:8px;
         background:rgba(217,168,78,.08); border:1px solid #463d2e; }
@@ -987,6 +991,18 @@
     const maia3Row = makeRow("Maia 3 Elo", "kibitz-maia3-elo", maia3EloSelect);
     maia3Row.id = "kibitz-maia3-row";
 
+    const maia3TempSelect = make("select");
+    maia3TempSelect.id = "kibitz-maia3-temp";
+    maia3TempSelect.append(makeOption("0", "0 (best)"), makeOption("0.5", "0.5"), makeOption("1", "1.0"), makeOption("1.5", "1.5"));
+    const maia3TempRow = makeRow("Temperature", maia3TempSelect.id, maia3TempSelect);
+    maia3TempRow.id = "kibitz-maia3-temp-row";
+
+    const maia3TopPSelect = make("select");
+    maia3TopPSelect.id = "kibitz-maia3-topp";
+    maia3TopPSelect.append(makeOption("1", "1.0 (all)"), makeOption("0.95", "0.95"), makeOption("0.9", "0.9"), makeOption("0.8", "0.8"));
+    const maia3TopPRow = makeRow("Top P", maia3TopPSelect.id, maia3TopPSelect);
+    maia3TopPRow.id = "kibitz-maia3-topp-row";
+
     const opponentInput = make("input");
     opponentInput.id = "kibitz-opp";
     opponentInput.type = "checkbox";
@@ -1041,6 +1057,8 @@
       makeRow("Engine", "kibitz-engine", engineSelect),
       engineStatus,
       maia3Row,
+      maia3TempRow,
+      maia3TopPRow,
       makeRow("Opponent hints", "kibitz-opp", opponentInput),
       makeRow("Coach", "kibitz-color", colorSelect),
       makeRow("Depth", "kibitz-depth", depthSelect),
@@ -1095,6 +1113,8 @@
       const elo = Number(event.target.value);
       if (Number.isFinite(elo) && elo >= 0) applyConfig({ maia3Elo: elo });
     });
+    maia3TempSelect.addEventListener("change", () => applyConfig({ maia3Temp: Number(maia3TempSelect.value) }));
+    maia3TopPSelect.addEventListener("change", () => applyConfig({ maia3TopP: Number(maia3TopPSelect.value) }));
     let copyTimer = null;
     const copyFenBtn = panel.querySelector("#kibitz-copy-fen");
     const analysisLink = panel.querySelector("#kibitz-open-analysis");
@@ -1133,6 +1153,10 @@
 
   function applyConfig(next) {
     configure(next);
+    if (next.engine) {
+      const board = findBoard();
+      if (board?.parentElement) applyUiPosition(board.parentElement);
+    }
     globalThis.__kibitzCoach?.configure(next);
     globalThis.__kibitzDriver?.refresh?.();
   }
@@ -1166,10 +1190,11 @@
     }
     panel.querySelector("#kibitz-engine").value = config.engine || "lite";
     const maia = String(config.engine || "").startsWith("maia");
+    const maia3 = String(config.engine || "").startsWith("maia3-");
     const maia3Row = panel.querySelector("#kibitz-maia3-row");
     const maia3Elo = panel.querySelector("#kibitz-maia3-elo");
     if (maia3Row && maia3Elo) {
-      maia3Row.hidden = !String(config.engine || "").startsWith("maia3-");
+      maia3Row.hidden = !maia3;
       if (!maia3Elo.options.length) {
         for (let rating = 600; rating <= 2600; rating += 100) {
           maia3Elo.add(new Option(String(rating), String(rating)));
@@ -1177,6 +1202,14 @@
       }
       maia3Elo.value = String(config.maia3Elo || 1500);
     }
+    panel.querySelector("#kibitz-maia3-temp-row").hidden = !maia3;
+    panel.querySelector("#kibitz-maia3-topp-row").hidden = !maia3;
+    const temperature = Number(config.maia3Temp) || 0;
+    panel.querySelector("#kibitz-maia3-temp").value = String(temperature);
+    const topP = panel.querySelector("#kibitz-maia3-topp");
+    topP.value = String(config.maia3TopP || 1);
+    topP.disabled = temperature <= 0;
+    topP.title = topP.disabled ? "Top P only applies when temperature is above 0." : "";
     const select = panel.querySelector("#kibitz-depth");
     select.disabled = maia;
     select.title = maia ? "Maia uses a fixed policy; depth does not apply" : "";

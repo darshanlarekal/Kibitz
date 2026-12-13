@@ -58,7 +58,7 @@
 - Numbered green arrows for the top 1 to 5 moves, with matching chips.
 - Win odds and eval score in a draggable panel.
 - Stockfish Lite and Full, Maia 1 (1100 to 1900), and Maia 3 (5M, 23M, 79M).
-- Maia 3 rating, temperature, and Top P controls in the toolbar popup.
+- Maia 3 rating, temperature, and Top P controls in the K panel and toolbar popup.
 - Separate board readers for lichess and chess.com.
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
@@ -294,8 +294,9 @@ the selection while hints are paused.
 - Eval bar: show the panel's win odds along the board edge, with White's share
   on White's side. Off by default. `A` leaves it visible, `H` hides it.
 - Maia 3 rating: 600 to 2600.
-- Maia 3 Temperature and Top P: toolbar popup only. The K panel shows the
-  rating but not the sampling controls.
+- Maia 3 Temperature and Top P: change either setting in the K panel or
+  toolbar popup. At temperature 0, Maia chooses its best move and disables
+  Top P. Raising the temperature restores your last Top P setting.
 - Copy FEN and Open analysis: K panel and toolbar popup.
 - Copy line: in the extension's K panel, copy the first hint and its
   continuation in algebraic notation, with the position score when available.

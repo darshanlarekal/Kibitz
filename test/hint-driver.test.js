@@ -286,3 +286,28 @@ test("an unsupported variant never reaches the engine", async () => {
   await driver.tick();
   assert.deepEqual(state.speech, ["position unsupported"]);
 });
+
+test("Maia 3 sampling changes take effect on the next hint", async () => {
+  const { driver, config, requests } = startDriver();
+  config.maia3Temp = 0;
+  config.maia3TopP = 1;
+  await driver.tick();
+  assert.equal(requests.at(-1).get("temperature"), "0");
+  assert.equal(requests.at(-1).get("topP"), "1");
+
+  config.maia3Temp = 0.5;
+  config.maia3TopP = 0.8;
+  driver.refresh();
+  await driver.tick();
+  assert.equal(requests.length, 2);
+  assert.equal(requests.at(-1).get("temperature"), "0.5");
+  assert.equal(requests.at(-1).get("topP"), "0.8");
+
+  // Temperature 0 disables Top P in the panel but keeps its stored value.
+  config.maia3Temp = 0;
+  driver.refresh();
+  await driver.tick();
+  assert.equal(requests.length, 3);
+  assert.equal(requests.at(-1).get("temperature"), "0");
+  assert.equal(requests.at(-1).get("topP"), "0.8");
+});
