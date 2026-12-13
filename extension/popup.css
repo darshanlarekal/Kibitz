@@ -266,7 +266,8 @@ input[type="checkbox"] {
   color: #8a806d;
 }
 
-.foot {
+.foot,
+.board-shortcuts {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -274,6 +275,19 @@ input[type="checkbox"] {
   padding: 10px 16px 12px;
   font-size: 10.5px;
   color: #a89c86;
+}
+
+.board-shortcuts {
+  border-top: 1px solid #2b2419;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  white-space: nowrap;
+}
+
+.board-shortcuts kbd {
+  font: inherit;
+  font-weight: 700;
+  color: #f1e8d5;
 }
 
 .foot-actions {
