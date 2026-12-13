@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { startTestServer } from "./fixtures/server.js";
 
-async function startServer(t) {
-  const base = await startTestServer(t);
+async function startServer(t, env) {
+  const base = await startTestServer(t, env);
 
   async function hint(client, seq, query, signal = AbortSignal.timeout(5000)) {
     const headers = { "x-kibitz-client": client };
@@ -25,6 +28,17 @@ async function startServer(t) {
 }
 
 const mate = "moves=f3,e5,g4,Qh4%23";
+
+test("a live engine closing its input cancels the hint and the replacement serves the next one", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "kibitz-stdin-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { hint, waitForQueue } = await startServer(t, { KIBITZ_TEST_CLOSE_STDIN: join(root, "starts") });
+  assert.deepEqual(await hint("board", 1, "depth=6"), { cancelled: true });
+  const recovered = await hint("board", 2, "depth=6");
+  assert.equal(recovered.engine, "lite");
+  assert.equal(recovered.best.san, "e4");
+  await waitForQueue(0, false);
+});
 
 test("cache hits and terminal positions stop active work, and late sequences cannot override them", async (t) => {
   const { hint, waitForQueue } = await startServer(t);

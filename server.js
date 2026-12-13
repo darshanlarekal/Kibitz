@@ -107,11 +107,19 @@ const clientSeq = new Map();
 const SEARCH_TIMEOUT_MS = 25000;
 const MAX_QUEUE = 32;
 
+function engineWriteFailed(proc, error) {
+  if (proc !== engineProcess) return;
+  console.error("engine write failed:", error?.message || error);
+  failEngine();
+}
+
 function sendEngine(command) {
+  const proc = engineProcess;
+  if (!proc) return;
   try {
-    engineProcess?.stdin.write(`${command}\n`);
+    proc.stdin.write(`${command}\n`);
   } catch (error) {
-    console.error("engine write failed:", error?.message || error);
+    engineWriteFailed(proc, error);
   }
 }
 
@@ -229,6 +237,8 @@ function startEngine() {
     env,
   });
   engineProcess = proc;
+  // A live child can close stdin. EPIPE then arrives after write() has returned.
+  proc.stdin.on("error", (error) => engineWriteFailed(proc, error));
   readline.createInterface({ input: proc.stdout }).on("line", (line) => {
     if (proc === engineProcess) onEngineLine(line);
   });
