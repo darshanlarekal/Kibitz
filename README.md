@@ -13,7 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-173F35?style=flat-square"></a>
   <img alt="Node 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A518-173F35?style=flat-square">
-  <img alt="Chromium and signed Firefox 0.9.2" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.9.2-D9A84E?style=flat-square">
+  <img alt="Chromium and Firefox" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox-D9A84E?style=flat-square">
   <img alt="Stockfish, Maia 1 and Maia 3" src="https://img.shields.io/badge/engines-Stockfish%20%7C%20Maia-173F35?style=flat-square">
   <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-D9A84E?style=flat-square"></a>
 </p>
@@ -62,8 +62,8 @@
 - Separate board readers for lichess and chess.com.
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
-- Chromium 103+ and Firefox 140+ from the same extension code; the 0.9.2
-  Firefox package is signed.
+- Chromium 103+ and Firefox 140+ from the same extension code. Firefox 0.9.3
+  is a temporary preview. The last signed Firefox build is 0.9.2.
 - Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `X` pause, `R` re-sample.
 - Low-time Stockfish fallback: depth 8 under 20 seconds, one move under 10.
 
@@ -79,10 +79,13 @@ its notes.
    [manual setup](#manual-setup).
 2. Chromium: extract `kibitz-chromium-<version>.zip`, open
    `chrome://extensions`, turn on Developer mode, and load the folder.
-3. Firefox 140+: download `kibitz-firefox-0.9.2.xpi` from the latest release
-   and open it with Firefox, or use `about:addons` and choose gear →
-   Install Add-on From File. It stays after Firefox restarts. Older preview
-   builds remain in the 0.9.0 and 0.9.1 releases.
+3. Firefox 140+: choose one of these builds.
+   - **0.9.3 preview:** extract `kibitz-firefox-0.9.3.zip`. Open
+     `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**
+     and select `manifest.json`. Repeat after restarting Firefox.
+   - **Persistent install:** download the signed `kibitz-firefox-0.9.2.xpi`
+     from the [0.9.2 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2)
+     and open it in Firefox. This older build lacks the 0.9.3 extension changes.
 4. Open lichess or chess.com and refresh the page.
 
 Release files are listed in `SHA256SUMS.txt`; verify them with
@@ -234,9 +237,8 @@ The standalone coach board is at http://localhost:4173 after `npm start`.
 
 ### Signing the Firefox build
 
-0.9.2 is already signed and published as `kibitz-firefox-0.9.2.xpi`, so this
-step is only needed for a newer version. Newer versions follow the same flow
-and are published after AMO signs them.
+The 0.9.3 ZIP is unsigned. Only publish a persistent `.xpi` after Mozilla
+signs it. Signing is a maintainer step, not part of local installation.
 
 Create an AMO API key and secret in the
 [Firefox developer hub](https://addons.mozilla.org/developers/addons), then
@@ -686,8 +688,7 @@ not the system compiler, PyTorch or all transitive Python packages.
 ## Roadmap
 
 - `0.10.0`: optional LLM coaching with memory and study guides.
-- Signed Firefox XPI: 0.9.2 is published; sign each newer release after AMO
-  review.
+- Signed Firefox XPI: publish a persistent 0.9.3 build after AMO signing.
 - Later: move verdicts, threat hints, and one-line move reasons.
 
 LLM coaching is not available yet. It will be opt-in and will not run during
@@ -706,7 +707,7 @@ Read [PRIVACY.md](PRIVACY.md) for the full policy.
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) for the release history and
-[the 0.9.2 release notes](docs/releases/0.9.2.md) for install and known
+[the 0.9.3 release notes](docs/releases/0.9.3.md) for install and known
 limitations.
 
 ---
