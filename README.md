@@ -444,7 +444,8 @@ does not suggest castling.
 - Hint responses are cached by the browser and the server.
 
 The server binds `127.0.0.1` only. Model downloads during setup come from
-GitHub and Hugging Face; game positions never leave the machine.
+GitHub and Hugging Face. Engine analysis runs locally. See [Privacy](#privacy)
+for what happens when you open a position on lichess.org.
 
 ---
 
