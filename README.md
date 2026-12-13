@@ -339,9 +339,11 @@ npm run setup:maia
 
 or choose option `2` in the setup menu.
 
-This downloads OpenBLAS into `engines/deps`, clones and builds lc0 in
-`engines/lc0`, and fetches the nine networks into `engines/maia`. The
-`engines/` folder is gitignored and reproducible.
+This downloads the pinned Arch OpenBLAS package into `engines/deps`, builds
+lc0 v0.32.1 in `engines/lc0`, and fetches the nine networks into
+`engines/maia`. Setup checks the package before extraction, checks the lc0
+revision before building, and verifies the SHA-256 of each compressed network
+before installing it.
 
 Maia 1 runs at one node, which is its intended operating point. Results are
 deterministic and human-like. Its eval scores are not a Stockfish search.
@@ -361,7 +363,10 @@ or choose option `3` in the setup menu.
 
 This creates a Python 3.12 venv in `engines/maia3-venv`, installs CPU
 PyTorch and the `maia3` package, and caches the 5M, 23M, and 79M checkpoints
-in `engines/maia3-hf`.
+in `engines/maia3-hf`. Setup pins the maia3 Git commit and each model
+revision, then checks the checkpoint SHA-256 values. The server opens those
+local snapshots directly. It does not fetch a newer model when you switch
+engines.
 
 The 5M model is the fastest on CPU. The 79M model is the most accurate. A
 model load takes about two seconds on this machine; hints are usually under
@@ -603,12 +608,18 @@ npm run build:packages
 That writes the generated content scripts and both browser packages. Reload
 the extension and refresh the site.
 
-The setup scripts are idempotent. The doctor changes nothing and is safe to
-run at any time:
+The doctor reports installed engine revisions and checks cached models
+against [the engine pins](scripts/engine-pins.js) without downloading files:
 
 ```
 ./scripts/setup.sh --verify
 ```
+
+If a revision or checksum differs, setup stops rather than silently replacing
+your files. Check the reported path first. Move a modified installation aside
+before reinstalling it, or use the setup menu's repair option if you no longer
+need it. These pins cover the engine sources, OpenBLAS and model weights,
+not the system compiler, PyTorch or all transitive Python packages.
 
 ---
 
