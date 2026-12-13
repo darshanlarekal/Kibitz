@@ -3,15 +3,15 @@
 export class Engine {
     constructor(url) {
         this.worker = new Worker(url);
-        this.queue = [];
+        this.ready = false;
+        this.active = null;
+        this.waiting = null;
+        this.error = null;
         this.onError = null;
-        this.readyPromise = new Promise((resolve) => {
-            this.resolveReady = resolve;
-        });
         this.worker.onmessage = (event) => this.handleLine(String(event.data).trim());
         this.worker.onerror = (event) => {
             console.error("Stockfish worker failed", event);
-            for (const search of this.queue.splice(0)) search.reject(new Error("engine failed"));
+            this.close(new Error("engine failed"));
             this.onError?.(event);
         };
         this.worker.postMessage("uci");
@@ -24,19 +24,23 @@ export class Engine {
             return;
         }
         if (line === "readyok") {
-            this.resolveReady();
+            this.ready = true;
+            this.startNext();
             return;
         }
         if (line.startsWith("info ")) {
-            const search = this.queue[this.queue.length - 1];
-            if (search) this.readInfo(search, line);
+            if (this.active && !this.active.stopped) this.readInfo(this.active, line);
             return;
         }
         if (line.startsWith("bestmove")) {
-            const search = this.queue.shift();
+            const search = this.active;
             if (!search) return;
-            const uci = line.split(/\s+/)[1];
-            search.resolve(uci && uci !== "(none)" ? { bestMove: uci, info: search.info } : null);
+            this.active = null;
+            if (!search.stopped) {
+                const uci = line.split(/\s+/)[1];
+                search.resolve(uci && uci !== "(none)" && uci !== "0000" ? { bestMove: uci, info: search.info } : null);
+            }
+            this.startNext();
         }
     }
 
@@ -58,23 +62,38 @@ export class Engine {
         if (pv) info.pv = pv[1].trim().split(" ");
     }
 
-    async analyze(fen, depth) {
-        await this.readyPromise;
-        const running = this.queue[this.queue.length - 1];
-        if (running && !running.stopped) {
-            // Drop the in-flight search; its bestmove still arrives and is consumed later.
-            running.stopped = true;
-            running.resolve(null);
-            this.worker.postMessage("stop");
-        }
+    analyze(fen, depth) {
+        if (this.error) return Promise.reject(this.error);
         return new Promise((resolve, reject) => {
-            this.queue.push({ resolve, reject, info: null, stopped: false });
-            this.worker.postMessage(`position fen ${fen}`);
-            this.worker.postMessage(`go depth ${depth}`);
+            this.waiting?.resolve(null);
+            this.waiting = { fen, depth, resolve, reject, info: null, stopped: false };
+            if (this.active && !this.active.stopped) {
+                // UCI has no request IDs. Wait for the stopped search's bestmove before sending another go.
+                this.active.stopped = true;
+                this.active.resolve(null);
+                this.worker.postMessage("stop");
+            }
+            this.startNext();
         });
     }
 
-    quit() {
+    startNext() {
+        if (!this.ready || this.active || !this.waiting) return;
+        this.active = this.waiting;
+        this.waiting = null;
+        this.worker.postMessage(`position fen ${this.active.fen}`);
+        this.worker.postMessage(`go depth ${this.active.depth}`);
+    }
+
+    close(error) {
+        this.error = error;
+        this.active?.reject(error);
+        this.waiting?.reject(error);
+        this.active = this.waiting = null;
         this.worker.terminate();
+    }
+
+    quit() {
+        this.close(new Error("engine stopped"));
     }
 }
