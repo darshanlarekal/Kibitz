@@ -9,7 +9,7 @@
 
   globalThis.__kibitzOverlay?.destroy();
 
-  const defaults = { multiPv: 3, showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
+  const defaults = { multiPv: 3, palette: "classic", showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
   let config = { ...defaults };
   let storageListener = null;
   let uiHidden = false;
@@ -248,17 +248,29 @@
     return black ? { x: 7 - file, y: rank } : { x: file, y: 7 - rank };
   }
 
-  // Rank 1 is the strongest line, so it gets the boldest arrow.
-  const LINE_STYLES = [
-    { color: "#94c74e", width: 0.16, opacity: 0.9 },
-    { color: "#7bb03f", width: 0.125, opacity: 0.72 },
-    { color: "#649433", width: 0.1, opacity: 0.58 },
-    { color: "#527a29", width: 0.085, opacity: 0.48 },
-    { color: "#446620", width: 0.07, opacity: 0.4 },
+  // Dark badges need light numbers; on the dark move chip use a lighter
+  // shade of the same hue. Width and numbering never depend on the palette.
+  const RANKS = [
+    { width: 0.16, classic: "#94c74e", high: "#ffe600", cb: "#e69f00", opacity: 0.9 },
+    { width: 0.125, classic: "#7bb03f", high: "#00e5ff", cb: "#56b4e9", opacity: 0.72 },
+    { width: 0.1, classic: "#649433", high: "#ff4fd8", cb: "#cc79a7", opacity: 0.58 },
+    { width: 0.085, classic: "#527a29", high: "#ffffff", cb: "#f0e442", opacity: 0.48 },
+    { width: 0.07, classic: "#446620", high: "#ff8a00", cb: "#0072b2", opacity: 0.4 },
   ];
+  const CHIP_COLORS = { "#527a29": "#accc7e", "#446620": "#90ad68", "#0072b2": "#8dcfff" };
+  const PALETTES = { classic: "Classic", high: "High contrast", cb: "Color-blind safe" };
+  const OUTLINE_COLOR = "#14110c";
+  let lastData = null;
 
-  function drawArrow(svg, uci, black, rank) {
-    const style = LINE_STYLES[rank - 1] || LINE_STYLES[LINE_STYLES.length - 1];
+  function activePalette() {
+    return Object.hasOwn(PALETTES, config.palette) ? config.palette : "classic";
+  }
+
+  function drawArrow(svg, uci, black, rank, palette) {
+    const style = RANKS[rank - 1];
+    const color = style[palette];
+    const outline = palette !== "classic";
+    const opacity = outline ? 1 : style.opacity;
     const from = squareIndex(uci.slice(0, 2), black);
     const to = squareIndex(uci.slice(2, 4), black);
     const fx = from.x + 0.5;
@@ -278,21 +290,40 @@
     const px = -uy;
     const py = ux;
 
+    const shaftPath = `M ${fx} ${fy} L ${ex} ${ey}`;
+
+    // Dark halo under the arrow so it reads on any board theme.
+    if (outline) {
+      const halo = document.createElementNS(NS, "path");
+      halo.setAttribute("d", shaftPath);
+      halo.setAttribute("stroke", OUTLINE_COLOR);
+      halo.setAttribute("stroke-width", String(style.width + 0.05));
+      halo.setAttribute("stroke-linecap", "round");
+      halo.setAttribute("fill", "none");
+      halo.setAttribute("opacity", "0.85");
+      svg.append(halo);
+    }
+
     const shaft = document.createElementNS(NS, "path");
-    shaft.setAttribute("d", `M ${fx} ${fy} L ${ex} ${ey}`);
-    shaft.setAttribute("stroke", style.color);
+    shaft.setAttribute("d", shaftPath);
+    shaft.setAttribute("stroke", color);
     shaft.setAttribute("stroke-width", String(style.width));
     shaft.setAttribute("stroke-linecap", "round");
     shaft.setAttribute("fill", "none");
-    shaft.setAttribute("opacity", String(style.opacity));
+    shaft.setAttribute("opacity", String(opacity));
 
     const tip = document.createElementNS(NS, "path");
     tip.setAttribute(
       "d",
       `M ${tx} ${ty} L ${ex + px * half} ${ey + py * half} L ${ex - px * half} ${ey - py * half} Z`
     );
-    tip.setAttribute("fill", style.color);
-    tip.setAttribute("opacity", String(style.opacity));
+    tip.setAttribute("fill", color);
+    tip.setAttribute("opacity", String(opacity));
+    if (outline) {
+      tip.setAttribute("stroke", OUTLINE_COLOR);
+      tip.setAttribute("stroke-width", "0.03");
+      tip.setAttribute("stroke-linejoin", "round");
+    }
 
     svg.append(shaft, tip);
 
@@ -305,10 +336,9 @@
     disc.setAttribute("cx", String(bx));
     disc.setAttribute("cy", String(by));
     disc.setAttribute("r", String(radius));
-    disc.setAttribute("fill", style.color);
-    disc.setAttribute("stroke", "#14110c");
-    disc.setAttribute("stroke-width", "0.02");
-    disc.setAttribute("opacity", "0.95");
+    disc.setAttribute("fill", color);
+    disc.setAttribute("stroke", OUTLINE_COLOR);
+    disc.setAttribute("stroke-width", outline ? "0.035" : "0.02");
 
     const num = document.createElementNS(NS, "text");
     num.setAttribute("x", String(bx));
@@ -318,7 +348,7 @@
     num.setAttribute("font-family", "Instrument Sans, system-ui, sans-serif");
     num.setAttribute("font-size", String(radius * 1.15));
     num.setAttribute("font-weight", "700");
-    num.setAttribute("fill", "#14110c");
+    num.setAttribute("fill", CHIP_COLORS[color] ? "#ffffff" : OUTLINE_COLOR);
     num.textContent = String(rank);
 
     svg.append(disc, num);
@@ -341,7 +371,6 @@
     rect.setAttribute("height", "0.32");
     rect.setAttribute("rx", "0.06");
     rect.setAttribute("fill", "#14110c");
-    rect.setAttribute("opacity", "0.88");
     rect.setAttribute("stroke", tone === "error" ? "#c96a5b" : "#463d2e");
     rect.setAttribute("stroke-width", "0.015");
 
@@ -352,7 +381,7 @@
     label.setAttribute("font-size", "0.16");
 
     const numSpan = document.createElementNS(NS, "tspan");
-    numSpan.setAttribute("fill", tone === "error" ? "#c96a5b" : color || "#d9a84e");
+    numSpan.setAttribute("fill", CHIP_COLORS[color] || color);
     numSpan.setAttribute("font-weight", "700");
     numSpan.textContent = number;
 
@@ -378,6 +407,7 @@
   }
 
   function clearSvg() {
+    lastData = null;
     const board = findBoard();
     hideOdds();
     if (!board) return;
@@ -526,6 +556,7 @@
   function draw(data) {
     const board = findBoard();
     if (!board) return false;
+    lastData = data;
     const svg = ensureSvg(board.parentElement);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     if (!data) {
@@ -549,20 +580,20 @@
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
       (line) => line?.uci
     );
-    const shown = lines.slice(0, 5);
-    for (const line of shown) {
-      drawArrow(svg, line.uci, black, line.rank || 1);
-    }
+    const shown = lines.slice(0, RANKS.length);
+    const palette = activePalette();
+    shown.forEach((line, index) => drawArrow(svg, line.uci, black, line.rank || index + 1, palette));
     shown.forEach((line, index) => {
       const rank = line.rank || index + 1;
-      const style = LINE_STYLES[rank - 1] || LINE_STYLES[LINE_STYLES.length - 1];
-      drawChip(svg, line, "ok", rank, style.color);
+      drawChip(svg, line, "ok", rank, RANKS[rank - 1][palette]);
     });
     return true;
   }
 
   function configure(next) {
+    const previous = config.palette;
     config = { ...config, ...next };
+    if (previous !== config.palette && lastData) draw(lastData);
     try {
       localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
     } catch {
@@ -961,6 +992,11 @@
     }
     movesRow.append(movesSeg);
 
+    const paletteSelect = make("select");
+    paletteSelect.id = "kibitz-palette";
+    for (const [value, label] of Object.entries(PALETTES)) paletteSelect.append(makeOption(value, label));
+    paletteSelect.addEventListener("change", () => configure({ palette: paletteSelect.value }));
+
     const engineStatus = make("p", "kibitz-engine-status");
     engineStatus.id = "kibitz-engine-status";
     engineStatus.setAttribute("role", "status");
@@ -1054,6 +1090,7 @@
       makeRow("Hints", "kibitz-pause", pauseButton),
       movesRow,
       touchActions,
+      makeRow("Arrow colors", "kibitz-palette", paletteSelect),
       makeRow("Engine", "kibitz-engine", engineSelect),
       engineStatus,
       maia3Row,
@@ -1178,6 +1215,7 @@
     for (const button of panel.querySelectorAll(".kibitz-seg button")) {
       button.classList.toggle("on", Number(button.dataset.n) === config.multiPv);
     }
+    panel.querySelector("#kibitz-palette").value = activePalette();
     panel.querySelector("#kibitz-opp").checked = Boolean(config.showOpponent);
     panel.querySelector("#kibitz-eval").checked = Boolean(config.showEvalBar);
     document.querySelector(".kibitz-eval-bar").hidden = !config.showEvalBar || panel.querySelector(".kibitz-odds").hidden;
@@ -1368,6 +1406,7 @@
     if (!remote || typeof remote !== "object") return;
     const next = { ...config, ...remote };
     if (JSON.stringify(next) === JSON.stringify(config)) return;
+    const paletteChanged = next.palette !== config.palette;
     config = next;
     try {
       localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
@@ -1377,6 +1416,8 @@
     syncPanel();
     const board = findBoard();
     if (board?.parentElement) applyUiPosition(board.parentElement);
+    // Another tab changed the palette: repaint the arrows already shown.
+    if (paletteChanged && lastData) draw(lastData);
     globalThis.__kibitzDriver?.refresh?.();
   }
 

@@ -55,7 +55,7 @@
 
 ## What you get
 
-- Numbered green arrows for the top 1 to 5 moves, with matching chips.
+- Numbered arrows for the top 1 to 5 moves, with matching chips and three color presets.
 - Win odds and eval score in a draggable panel.
 - Stockfish Lite and Full, Maia 1 (1100 to 1900), and Maia 3 (5M, 23M, 79M).
 - Maia 3 rating, temperature, and Top P controls in the K panel and toolbar popup.
@@ -286,6 +286,12 @@ means the server is running a different engine, for example after changing
 the selection while hints are paused.
 
 - Top moves: 1 to 5.
+- Arrow colors: choose **Classic** (the original greens), **High contrast**
+  (bright colors with dark outlines), or **Color-blind safe** (an outlined
+  Okabe-Ito palette) in the K panel on either site. The current hints change
+  color without a new search. The widest arrow and the number 1 always mark
+  the top move. Try the outlined presets if the greens blend into the light
+  or dark squares on Lichess Brown or Blue, or on Chess.com Green.
 - Engine: Stockfish Lite or Full, a Maia 1 rating, or a Maia 3 model.
 - Depth: 8 to 18 for Stockfish.
 - Coach: Auto, White, or Black.
