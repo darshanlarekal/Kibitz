@@ -112,7 +112,7 @@ function tokenizeMovetext(text) {
       index += result.length;
       continue;
     }
-    if (char >= "0" && char <= "9") {
+    if (char >= "0" && char <= "9" && !text.startsWith("0-0", index)) {
       let end = index;
       while (end < text.length && text[end] >= "0" && text[end] <= "9") end++;
       if (text[end] !== ".") throw pgnError("Unexpected number in PGN movetext");
@@ -133,6 +133,10 @@ function tokenizeMovetext(text) {
     if (end === index) throw pgnError(`Unexpected character in PGN movetext: ${text[index]}`);
     let san = text.slice(index, end);
     while (san.endsWith("!") || san.endsWith("?")) san = san.slice(0, -1);
+    if (san.startsWith("0-0")) {
+      if (!/^0-0(?:-0)?[+#]?$/.test(san)) throw pgnError("Invalid castling notation");
+      san = san.replaceAll("0", "O");
+    }
     if (san) tokens.push({ type: "san", value: san });
     index = end;
   }

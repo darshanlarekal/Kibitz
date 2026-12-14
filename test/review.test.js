@@ -75,6 +75,50 @@ test("parsePgn imports one annotated chess.com/lichess game and leaves the Study
   assert.equal(study.chess.isGameOver(), false);
 });
 
+test("parsePgn accepts zero-notation short castling for both sides and preserves 0-1 results", () => {
+  const study = parsePgn("1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. 0-0 Be7 5. d3 0-0 0-1");
+  assert.deepEqual(study.log.map((entry) => entry.san), [
+    "e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "O-O", "Be7", "d3", "O-O",
+  ]);
+  assert.equal(study.ply, 10);
+
+  for (const suffix of ["!", "?!", "$1", "{castle}"]) {
+    const castled = parsePgn(`1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. 0-0${suffix} *`);
+    assert.equal(castled.log.at(-1).san, "O-O");
+  }
+
+  const resultOnly = parsePgn("1. e4 e5 0-1");
+  assert.deepEqual(resultOnly.log.map((entry) => entry.san), ["e4", "e5"]);
+});
+
+test("parsePgn accepts zero-notation long castling with check from a custom FEN", () => {
+  const whiteFen = "3k4/8/8/8/8/8/8/R3K3 w Q - 0 1";
+  const white = parsePgn(`[SetUp "1"]\n[FEN "${whiteFen}"]\n\n1. 0-0-0+!? *`);
+  assert.deepEqual(white.log.map((entry) => entry.san), ["O-O-O+"]);
+  assert.equal(white.chess.fen(), "3k4/8/8/8/8/8/8/2KR4 b - - 1 1");
+  assert.equal(white.chess.inCheck(), true);
+
+  const blackFen = "r3k3/8/8/8/8/8/8/4K3 b q - 0 1";
+  const black = parsePgn(`[SetUp "1"]\n[FEN "${blackFen}"]\n\n1... 0-0-0! *`);
+  assert.deepEqual(black.log.map((entry) => [entry.number, entry.color, entry.san]), [
+    [1, "b", "O-O-O"],
+  ]);
+});
+
+test("parsePgn rejects malformed, mixed, illegal, or junk-suffixed zero-notation castling", () => {
+  const opening = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. ";
+  for (const move of ["0-0x", "0-0+foo", "0-0-0-0", "0-0--", "0-0++", "0-0!+", "0-O", "0-0-O"]) {
+    assert.throws(() => parsePgn(`${opening}${move} *`), /number|invalid|ambiguous/i);
+  }
+  for (const move of ["O-0", "O-O-0"]) {
+    assert.throws(() => parsePgn(`${opening}${move} *`), /invalid|ambiguous/i);
+  }
+  assert.throws(() => parsePgn("1. e4 e5 2. 0-0 *"), /invalid|ambiguous/i);
+  const noRights = '[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/8/4K2R w - - 0 1"]\n\n1. 0-0 *';
+  assert.throws(() => parsePgn(noRights), /invalid|ambiguous/i);
+  assert.throws(() => parsePgn(`${opening}0-0 1-0 garbage`), /trailing|result/i);
+});
+
 test("parsePgn accepts a standard FEN with Black to move and common comments", () => {
   const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 37";
   const pgn = `[Event "From position"]
