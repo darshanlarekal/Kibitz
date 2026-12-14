@@ -3,10 +3,10 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.0] (unreleased)
+## [0.10.0] - 2026-12-14
 
-Firefox signing is pending. The latest public release is [0.9.2].
-LLM coaching, previously planned for this version, is deferred.
+The [release notes](docs/releases/0.10.0.md) include installation instructions
+for the Chromium ZIP and Mozilla-signed Firefox XPI. LLM coaching is deferred.
 
 ### Added
 
@@ -208,7 +208,7 @@ with Stockfish, Maia 1, and Maia 3 running on the user's machine.
 - Signed Firefox XPI: `0.9.2`.
 - LLM coaching with memory and study guides: `0.10.0`.
 
-[0.10.0]: docs/releases/0.10.0.md
+[0.10.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.10.0
 [0.9.2]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2
 [0.9.1]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.1
 [0.9.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.0
