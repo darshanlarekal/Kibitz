@@ -57,5 +57,10 @@ fi
 
 node "$ROOT/scripts/engine-assets.mjs" maia3 --install
 
+if ! "$PY" -c 'import torch, maia3'; then
+  echo "The Python environment cannot import torch and maia3." >&2
+  exit 1
+fi
+
 touch "$ENG/maia3.ready"
 echo "Maia 3 is ready. Pick a Maia 3 model and rating in Kibitz."
