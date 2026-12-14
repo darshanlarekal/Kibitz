@@ -645,12 +645,12 @@ attachOpenings(desk);
 const progress = attachProgress(desk, reviews);
 attachPuzzles(desk, progress);
 attachMentor(desk, progress);
-if (location.hash === "#coach") desk.show("coach");
 
 const boardImage = $("board").querySelector('svg[role="img"]');
 boardImage.setAttribute("aria-label", "Chess position");
 boardImage.setAttribute("aria-describedby", "turn-label position-description");
 showPosition(false);
+desk.show(location.hash.slice(1));
 
 // Handy for poking at the app from the console or an automated browser.
 window.kibitz = {

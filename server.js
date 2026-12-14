@@ -615,6 +615,7 @@ const types = {
   ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".map": "application/json; charset=utf-8",
   ".wasm": "application/wasm",
   ".svg": "image/svg+xml",
@@ -628,7 +629,9 @@ const ALLOWED_ORIGINS = new Set([
   "https://www.chess.com",
   "https://chess.com",
 ]);
-const STATIC_FILES = new Set(["/index.html", "/app.js", "/engine.js", "/hint.js", "/study.js", "/coach.js", "/styles.css"]);
+const STATIC_FILES = new Set([
+  "/index.html", "/kibitz.webmanifest", "/app.js", "/engine.js", "/hint.js", "/study.js", "/coach.js", "/styles.css",
+]);
 const STATIC_PREFIXES = [
   "/assets/",
   "/training/",
