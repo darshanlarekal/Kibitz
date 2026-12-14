@@ -2,7 +2,7 @@ import { Chess } from "chess.js";
 import { Study } from "../study.js";
 import { playableFen } from "../hint.js";
 import { action, byId, element, percent, sideName } from "./desk.js";
-import { Journal, summarize } from "./progress.js";
+import { Journal, STORAGE_KEY, summarize } from "./progress.js";
 
 function storage() {
   try { return window.localStorage; } catch { return null; }
@@ -17,9 +17,11 @@ export function attachProgress(desk, reviews) {
   reviews.warning = () => journal.warning;
 
   function history() {
+    journal.refresh();
     const current = reviews.current;
     if (!current) return journal.entries;
-    return [current, ...journal.entries.filter(e => e.id !== current.id)];
+    const first = current.id === "current" ? current : journal.entries.find(entry => entry.id === current.id);
+    return first ? [first, ...journal.entries.filter(entry => entry.id !== first.id)] : journal.entries;
   }
 
   function restore(entry) {
@@ -50,6 +52,7 @@ export function attachProgress(desk, reviews) {
   }
 
   function render(error) {
+    journal.refresh();
     const entries = journal.entries;
     panel.replaceChildren(element("h2", "Your progress"));
     if (error || journal.warning) panel.append(element("p", error || journal.warning, "notice"));
@@ -118,5 +121,9 @@ export function attachProgress(desk, reviews) {
     if (entry.id === "current") entry.practice[ply] = result;
     else journal.record(entry.id, ply, result);
   }
+
+  window.addEventListener("storage", event => {
+    if (desk.active === "progress" && (event.key === null || event.key === STORAGE_KEY)) render();
+  });
   return { history, record, restore, get warning() { return journal.warning; } };
 }

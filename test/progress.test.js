@@ -404,6 +404,217 @@ test("handles unavailable, full, and failing storage without losing in-memory st
   assert.notEqual(first.id, "");
 });
 
+test("reconciles independent saves, removals, and clears across stale journals", (t) => {
+  const clock = freezeClock(t);
+  const storage = memoryStorage();
+  const a = new Journal(storage);
+  const b = new Journal(storage);
+
+  const entryA = a.save(makeReport({ startFen: "game-a" }), "w", "A");
+  clock.tick();
+  const entryB = b.save(makeReport({ startFen: "game-b" }), "w", "B");
+  assert.deepEqual(new Journal(storage).entries.map((entry) => entry.report.startFen), ["game-b", "game-a"]);
+
+  clock.tick();
+  a.save(makeReport({ startFen: "game-c" }), "w", "C");
+  assert.deepEqual(new Journal(storage).entries.map((entry) => entry.report.startFen), ["game-c", "game-b", "game-a"]);
+
+  assert.equal(a.remove(entryA.id), true);
+  clock.tick();
+  b.save(makeReport({ startFen: "game-d" }), "w", "D");
+  assert.deepEqual(new Journal(storage).entries.map((entry) => entry.report.startFen), ["game-d", "game-c", "game-b"]);
+
+  a.clear();
+  assert.equal(storage.map.size, 0);
+  assert.equal(b.record(entryB.id, 1, "solved"), null);
+  assert.equal(storage.map.size, 0);
+  assert.deepEqual(new Journal(storage).entries, []);
+
+  b.save(makeReport({ startFen: "game-e" }), "w", "E");
+  assert.deepEqual(new Journal(storage).entries.map((entry) => entry.report.startFen), ["game-e"]);
+
+  const observerStorage = memoryStorage();
+  const writer = new Journal(observerStorage);
+  const observer = new Journal(observerStorage);
+  writer.save(makeReport({ startFen: "observed" }), "w", "Observed");
+  assert.equal(observer.refresh(), true);
+  assert.deepEqual(observer.entries.map((entry) => entry.report.startFen), ["observed"]);
+  writer.clear();
+  assert.equal(observer.refresh(), true);
+  assert.deepEqual(observer.entries, []);
+});
+
+test("preserves the 30-entry cap and same-game matching across stale journals", (t) => {
+  const clock = freezeClock(t);
+  const storage = memoryStorage();
+  const a = new Journal(storage);
+  const b = new Journal(storage);
+
+  for (let index = 0; index < 20; index += 1) {
+    clock.tick();
+    a.save(makeReport({ startFen: `a-${index}` }), "w", `A ${index}`);
+  }
+  for (let index = 0; index < 20; index += 1) {
+    clock.tick();
+    b.save(makeReport({ startFen: `b-${index}` }), "w", `B ${index}`);
+  }
+
+  const reloaded = new Journal(storage);
+  assert.equal(reloaded.entries.length, 30);
+  assert.equal(reloaded.entries[0].report.startFen, "b-19");
+  assert.equal(reloaded.entries[29].report.startFen, "a-10");
+
+  const sameStorage = memoryStorage();
+  const first = new Journal(sameStorage);
+  const second = new Journal(sameStorage);
+  const saved = first.save(makeReport({ depth: 10 }), "w", "First");
+  first.record(saved.id, 1, "solved");
+  clock.tick();
+  const updated = second.save(makeReport({ depth: 18 }), "w", "Second");
+  assert.equal(updated.id, saved.id);
+  assert.equal(updated.date, saved.date);
+  assert.equal(updated.opening, "Second");
+  assert.equal(updated.report.depth, 18);
+  assert.deepEqual(updated.practice, { 1: "solved" });
+  assert.equal(sameStorage.map.size, 1);
+});
+
+test("stale practice cannot downgrade solved status or resurrect deleted entries", (t) => {
+  freezeClock(t);
+  const storage = memoryStorage();
+  const a = new Journal(storage);
+  const entry = a.save(makeReport(), "w", "Practice");
+  const b = new Journal(storage);
+
+  a.record(entry.id, 1, "solved");
+  assert.deepEqual(b.record(entry.id, 1, "tried").practice, { 1: "solved" });
+  assert.deepEqual(new Journal(storage).entries[0].practice, { 1: "solved" });
+  assert.deepEqual(b.record(entry.id, 1, "revealed").practice, { 1: "solved" });
+  assert.deepEqual(new Journal(storage).entries[0].practice, { 1: "solved" });
+
+  a.record(entry.id, 2, "revealed");
+  assert.deepEqual(b.record(entry.id, 2, "tried").practice, { 1: "solved", 2: "revealed" });
+  assert.deepEqual(new Journal(storage).entries[0].practice, { 1: "solved", 2: "revealed" });
+
+  const other = b.save(makeReport({ startFen: "other" }), "w", "Other");
+  assert.equal(a.remove(entry.id), true);
+  assert.equal(b.record(entry.id, 1, "solved"), null);
+  assert.deepEqual(new Journal(storage).entries.map((row) => row.id), [other.id]);
+
+  const staleRecord = new Journal(storage);
+  const staleRemove = new Journal(storage);
+  b.clear();
+  assert.equal(staleRecord.record(other.id, 1, "solved"), null);
+  assert.equal(staleRemove.remove(other.id), false);
+  assert.equal(storage.map.size, 0);
+  assert.deepEqual(new Journal(storage).entries, []);
+});
+
+test("failed reads never publish a stale snapshot over another tab's changes", () => {
+  const storage = memoryStorage();
+  const writer = new Journal(storage);
+  const stale = new Journal(storage);
+  const remote = writer.save(makeReport(), "w");
+  storage.failGet = new Error("read denied");
+  const local = stale.save(makeReport({ startFen: "local" }), "b");
+  assert.match(stale.warning, /unavailable/);
+  storage.failGet = null;
+  assert.deepEqual(new Journal(storage).entries.map(e => e.id), [remote.id]);
+  stale.record(local.id, 1, "solved");
+  const restored = new Journal(storage);
+  assert.deepEqual(new Set(restored.entries.map(e => e.id)), new Set([local.id, remote.id]));
+  assert.equal(restored.entries.find(e => e.id === local.id).practice[1], "solved");
+});
+
+test("recovering a failed clear leaves later saves in other tabs alone", () => {
+  const storage = memoryStorage();
+  const a = new Journal(storage);
+  const b = new Journal(storage);
+  a.save(makeReport(), "w");
+  storage.failRemove = new Error("denied");
+  a.clear();
+  storage.failRemove = null;
+  const newer = b.save(makeReport({ startFen: "newer" }), "w");
+  a.save(makeReport({ startFen: "next" }), "w");
+  assert.deepEqual(new Journal(storage).entries.map(e => e.report.startFen), ["next", newer.report.startFen]);
+});
+
+test("session-only practice does not revert a deeper review in a different tab", () => {
+  const storage = memoryStorage();
+  const a = new Journal(storage);
+  const entry = a.save(makeReport({ depth: 8 }), "w");
+  const b = new Journal(storage);
+  storage.failSet = new Error("full");
+  a.record(entry.id, 1, "solved");
+  storage.failSet = null;
+  b.save(makeReport({ depth: 16 }), "w");
+  a.record(entry.id, 2, "tried");
+  const [saved] = new Journal(storage).entries;
+  assert.equal(saved.report.depth, 16);
+  assert.deepEqual(saved.practice, { 1: "solved", 2: "tried" });
+});
+
+test("keeps deferred writes and merges them after failed persistence", (t) => {
+  const clock = freezeClock(t);
+  const quotaError = Object.assign(new Error("full"), { name: "QuotaExceededError" });
+  const storage = memoryStorage();
+  const a = new Journal(storage);
+  const b = new Journal(storage);
+  const shared = a.save(makeReport({ startFen: "shared" }), "w", "Shared");
+
+  clock.tick();
+  storage.failSet = quotaError;
+  const failed = b.save(makeReport({ startFen: "failed" }), "w", "Failed");
+  assert.equal(b.entries.length, 2);
+  assert.match(b.warning, /full/i);
+  assert.deepEqual(new Journal(storage).entries.map((entry) => entry.report.startFen), ["shared"]);
+
+  storage.failSet = null;
+  a.record(shared.id, 1, "solved");
+  assert.deepEqual(new Journal(storage).entries.find((entry) => entry.id === shared.id).practice, { 1: "solved" });
+  clock.tick();
+  b.save(makeReport({ startFen: "next" }), "w", "Next");
+  assert.equal(b.warning, null);
+  const reloaded = new Journal(storage);
+  assert.equal(reloaded.warning, null);
+  assert.deepEqual(reloaded.entries.map((entry) => entry.report.startFen), ["next", "failed", "shared"]);
+  assert.deepEqual(reloaded.entries.find((entry) => entry.id === shared.id).practice, { 1: "solved" });
+  assert.ok(reloaded.entries.some((entry) => entry.id === failed.id));
+
+  const practiceStorage = memoryStorage();
+  const x = new Journal(practiceStorage);
+  const saved = x.save(makeReport(), "w", "Practice");
+  x.record(saved.id, 1, "tried");
+  const y = new Journal(practiceStorage);
+  practiceStorage.failSet = quotaError;
+  assert.deepEqual(y.record(saved.id, 1, "solved").practice, { 1: "solved" });
+  assert.match(y.warning, /full/i);
+
+  practiceStorage.failSet = null;
+  x.record(saved.id, 1, "revealed");
+  clock.tick();
+  y.save(makeReport({ startFen: "extra" }), "w", "Extra");
+  const practiceReloaded = new Journal(practiceStorage);
+  assert.deepEqual(practiceReloaded.entries.map((entry) => entry.report.startFen), ["extra", START_FEN]);
+  assert.deepEqual(practiceReloaded.entries.find((entry) => entry.id === saved.id).practice, { 1: "solved" });
+
+  practiceStorage.failSet = new Error("denied");
+  assert.equal(y.remove(saved.id), true);
+  assert.equal(y.entries.some((entry) => entry.id === saved.id), false);
+  assert.match(y.warning, /could not be saved/);
+  assert.equal(new Journal(practiceStorage).entries.some((entry) => entry.id === saved.id), true);
+
+  practiceStorage.failSet = null;
+  clock.tick();
+  x.save(makeReport({ startFen: "after-remove" }), "w", "After remove");
+  clock.tick();
+  y.save(makeReport({ startFen: "y-next" }), "w", "Y next");
+  const final = new Journal(practiceStorage);
+  assert.equal(final.warning, null);
+  assert.equal(final.entries.some((entry) => entry.id === saved.id), false);
+  assert.deepEqual(final.entries.map((entry) => entry.report.startFen), ["y-next", "after-remove", "extra"]);
+});
+
 test("summarizes selected-side accuracy, halves trend, totals, practice, and openings", (t) => {
   const clock = freezeClock(t);
   const storage = memoryStorage();

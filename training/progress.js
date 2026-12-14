@@ -1,8 +1,9 @@
 import { QUALITY } from "../study.js";
 
-const STORAGE_KEY = "kibitz.progress.v1";
+export const STORAGE_KEY = "kibitz.progress.v1";
 const MAX_ENTRIES = 30;
 const statuses = new Set(["tried", "revealed", "solved"]);
+const statusRank = { tried: 1, revealed: 2, solved: 3 };
 const score = value => Number.isFinite(value) && value >= 0 && value <= 100;
 const count = value => Number.isInteger(value) && value >= 0;
 const side = value => value === "w" || value === "b";
@@ -49,56 +50,120 @@ function validPly(report, key) {
 }
 
 const unavailable = "Browser storage is unavailable. Progress is kept for this session only.";
+const unreadable = "Saved progress could not be read. Review a game to start over.";
+const invalid = "Some saved progress was invalid and has been skipped.";
+
+function parseStored(raw) {
+  let rows;
+  try {
+    rows = JSON.parse(raw);
+    if (!Array.isArray(rows)) throw new Error();
+  } catch {
+    return { ok: false, entries: [], warning: unreadable };
+  }
+  const entries = [];
+  let warning = null;
+  for (const row of rows) {
+    try {
+      const { id, date, color, opening } = row;
+      if (!text(id) || id === "current" || !count(date) || date > 8.64e15 || !side(color) || typeof opening !== "string") {
+        throw new Error();
+      }
+      const report = cleanReport(row.report);
+      const practice = {};
+      for (const [key, status] of Object.entries(row.practice ?? {})) {
+        if (validPly(report, key) && statuses.has(status)) practice[key] = status;
+        else warning = invalid;
+      }
+      const entry = { id, date, color, opening, report, practice };
+      if (entries.some(other => other.id === id || sameGame(other, entry))) throw new Error();
+      entries.push(entry);
+    } catch {
+      warning = invalid;
+    }
+  }
+  entries.sort((a, b) => b.date - a.date);
+  entries.splice(MAX_ENTRIES);
+  return { ok: true, entries, warning };
+}
+
+function applyStatus(entry, ply, status) {
+  const current = entry.practice[ply];
+  if (current === status || (statusRank[current] ?? 0) >= statusRank[status]) return false;
+  entry.practice[ply] = status;
+  return true;
+}
+
+// A failed write affects only games present when the change was made. In
+// particular, retrying a clear must not delete newer saves from another tab.
+function mergePending(local, remote, base) {
+  const merged = remote.filter(row => !base.has(row.id) || local.some(entry => entry.id === row.id));
+  for (const entry of local) {
+    const previous = base.get(entry.id);
+    const target = merged.find(row => previous ? row.id === entry.id : sameGame(row, entry));
+    if (!target) {
+      if (!previous) merged.push(entry);
+      continue;
+    }
+    // A practice-only edit must not overwrite a newer analysis of this game.
+    if (entry.report !== previous) {
+      target.report = entry.report;
+      target.opening = entry.opening;
+    }
+    for (const [ply, status] of Object.entries(entry.practice)) applyStatus(target, ply, status);
+  }
+  merged.sort((a, b) => b.date - a.date);
+  merged.splice(MAX_ENTRIES);
+  return merged;
+}
 
 export class Journal {
   entries = [];
   warning = null;
   #storage;
+  #raw = null;
+  #base = new Map();
+  #dirty = false;
+  #readable = false;
 
   constructor(storage) {
     this.#storage = storage;
+    this.refresh();
+  }
+
+  #remember(raw, entries) {
+    this.#raw = raw;
+    this.#base = new Map(entries.map(entry => [entry.id, entry.report]));
+  }
+
+  refresh() {
     let raw;
-    try { raw = storage.getItem(STORAGE_KEY); } catch {
-      this.warning = unavailable;
-      return;
-    }
-    if (raw == null) return;
-    let rows;
     try {
-      rows = JSON.parse(raw);
-      if (!Array.isArray(rows)) throw new Error();
+      raw = this.#storage.getItem(STORAGE_KEY);
     } catch {
-      this.warning = "Saved progress could not be read. Review a game to start over.";
-      return;
+      this.#readable = false;
+      this.warning = unavailable;
+      return false;
     }
-    const invalid = "Some saved progress was invalid and has been skipped.";
-    for (const row of rows) {
-      try {
-        const { id, date, color, opening } = row;
-        if (!text(id) || id === "current" || !count(date) || date > 8.64e15 || !side(color) || typeof opening !== "string") {
-          throw new Error();
-        }
-        const report = cleanReport(row.report);
-        const practice = {};
-        for (const [key, status] of Object.entries(row.practice ?? {})) {
-          if (validPly(report, key) && statuses.has(status)) practice[key] = status;
-          else this.warning = invalid;
-        }
-        const entry = { id, date, color, opening, report, practice };
-        if (this.entries.some(other => other.id === id || sameGame(other, entry))) throw new Error();
-        this.entries.push(entry);
-      } catch {
-        this.warning = invalid;
-      }
+    this.#readable = true;
+    if (raw === this.#raw) return false;
+    const stored = raw == null ? { ok: true, entries: [], warning: null } : parseStored(raw);
+    if (!stored.ok) {
+      this.warning = stored.warning;
+      return false;
     }
-    this.entries.sort((a, b) => b.date - a.date);
-    this.entries.splice(MAX_ENTRIES);
+    const previous = this.#base;
+    this.#remember(raw, stored.entries);
+    this.entries = this.#dirty ? mergePending(this.entries, stored.entries, previous) : stored.entries;
+    if (!this.#dirty) this.warning = stored.warning;
+    return true;
   }
 
   save(report, color, opening = "") {
     if (!side(color)) throw new TypeError("Invalid player color.");
     if (typeof opening !== "string") throw new TypeError("Invalid opening name.");
     const data = { report: cleanReport(report), color, opening: opening.trim() };
+    this.refresh();
     let entry = this.entries.find(other => sameGame(data, other));
     if (entry) Object.assign(entry, data);
     else {
@@ -113,16 +178,15 @@ export class Journal {
 
   record(id, ply, status) {
     if (!statuses.has(status)) throw new TypeError("Invalid practice status.");
+    this.refresh();
     const entry = this.entries.find(row => row.id === id);
     if (!entry || !validPly(entry.report, ply)) return null;
-    if (entry.practice[ply] !== status) {
-      entry.practice[ply] = status;
-      this.#persist();
-    }
+    if (applyStatus(entry, ply, status) || this.#dirty) this.#persist();
     return entry;
   }
 
   remove(id) {
+    this.refresh();
     const index = this.entries.findIndex(entry => entry.id === id);
     if (index === -1) return false;
     this.entries.splice(index, 1);
@@ -131,19 +195,24 @@ export class Journal {
   }
 
   clear() {
+    this.refresh();
     this.entries.length = 0;
     this.#persist();
   }
 
   #persist() {
-    if (!this.#storage?.setItem) {
+    this.#dirty = true;
+    if (!this.#readable || !this.#storage.setItem) {
       this.warning = unavailable;
       return;
     }
     try {
-      if (!this.entries.length) this.#storage.removeItem(STORAGE_KEY);
-      else this.#storage.setItem(STORAGE_KEY, JSON.stringify(this.entries));
+      const raw = this.entries.length ? JSON.stringify(this.entries) : null;
+      if (raw === null) this.#storage.removeItem(STORAGE_KEY);
+      else this.#storage.setItem(STORAGE_KEY, raw);
+      this.#remember(raw, this.entries);
       this.warning = null;
+      this.#dirty = false;
     } catch (err) {
       this.warning = err.name === "QuotaExceededError" ? "Browser storage is full. Progress is kept for this session only."
         : "Progress could not be saved to browser storage. Changes apply only to this session.";
