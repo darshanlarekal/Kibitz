@@ -14,7 +14,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-173F35?style=flat-square"></a>
   <img alt="Node 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A518-173F35?style=flat-square">
-  <img alt="Chromium and signed Firefox 0.10.0" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.10.0-D9A84E?style=flat-square">
+  <img alt="Chromium and signed Firefox" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed-D9A84E?style=flat-square">
   <img alt="Stockfish, Maia 1 and Maia 3" src="https://img.shields.io/badge/engines-Stockfish%20%7C%20Maia-173F35?style=flat-square">
   <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-D9A84E?style=flat-square"></a>
 </p>
@@ -76,20 +76,21 @@
 
 ## Install a release
 
-Download the [Kibitz 0.10.0 source archive](https://github.com/darshanlarekal/Kibitz/archive/refs/tags/v0.10.0.zip)
-for the local server. Extract it and follow the [quick start](#quick-start) or
-[manual setup](#manual-setup). The standalone board needs no extension.
+Download **Source code (zip)** and your browser package from the
+[latest release](https://github.com/darshanlarekal/Kibitz/releases/latest).
+Extract the source for the local server and follow the [quick start](#quick-start)
+or [manual setup](#manual-setup). The standalone board needs no extension.
 
 For the overlay, install the package for your browser and refresh any open
 Lichess or Chess.com tabs:
 
-- **Chromium:** extract [kibitz-chromium-0.10.0.zip](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/kibitz-chromium-0.10.0.zip),
+- **Chromium:** extract `kibitz-chromium-<version>.zip`,
   open `chrome://extensions`, turn on Developer mode and load the folder.
-- **Firefox 140+:** open the signed [kibitz-firefox-0.10.0.xpi](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/kibitz-firefox-0.10.0.xpi)
+- **Firefox 140+:** open the signed `kibitz-firefox-<version>.xpi`
   in Firefox, or choose **Install Add-on From File** in `about:addons`.
   It stays installed after Firefox restarts.
 
-To verify both browser packages, download [SHA256SUMS.txt](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/SHA256SUMS.txt)
+To verify both browser packages, download [SHA256SUMS.txt](https://github.com/darshanlarekal/Kibitz/releases/latest/download/SHA256SUMS.txt)
 to the same folder and run `sha256sum -c SHA256SUMS.txt`.
 
 **Firefox for Android 142+:** the server must be reachable at `127.0.0.1:4173`
@@ -228,7 +229,7 @@ Firefox 140+ local build:
 With `zip` installed, the build also writes `dist/kibitz-chromium-<version>.zip`
 and `dist/kibitz-firefox-<version>.zip`. The local Firefox build is unsigned
 and disappears on restart when loaded temporarily. For a persistent install,
-use the signed XPI from the [0.10.0 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.10.0).
+use the signed XPI from the [latest release](https://github.com/darshanlarekal/Kibitz/releases/latest).
 
 After changing an overlay or driver, run `npm run build:ext` and
 `npm run build:packages`. Reload the extension and refresh the site.
@@ -819,8 +820,8 @@ Read [PRIVACY.md](PRIVACY.md) for the full policy.
 
 ## Changelog
 
-See [the 0.10.0 release notes](docs/releases/0.10.0.md) for downloads and
-installation instructions, or [CHANGELOG.md](CHANGELOG.md) for the full history.
+See [what’s new and fixed in 0.10.1](docs/releases/0.10.1.md) or
+[CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ---
 
