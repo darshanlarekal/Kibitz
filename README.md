@@ -599,6 +599,13 @@ Open http://localhost:4173 after `npm start` for a local board with best-move
 arrows, move verdicts (Best, Good, Inaccuracy, Mistake, Blunder), an eval
 rail, and notation. It is separate from the browser extension.
 
+To open a line with its move history, try
+[1. e4 e5 2. Nf3](http://localhost:4173/?moves=e4,e5,Nf3). List the moves
+in algebraic notation, separated by commas, without move numbers. Encode
+`+` as `%2B` and `#` as `%23`. To start from a specific position, add
+`&moves=...` to a `?fen=` link. If a move is illegal, the board returns
+to the link's starting position instead of loading a partial line.
+
 Drag a piece or type a move in the **Move** field and press Enter. Use
 algebraic notation (`Nf3`, `O-O`, `a8=Q`) or the starting and ending squares
 (`g1f3`, `e1g1`, `a7a8q`). Screen readers can read the turn and each piece's

@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import { playableFen } from "./hint.js";
 
 export const QUALITY = {
   best: { label: "Best", glyph: "!", tone: "best" },
@@ -12,6 +13,34 @@ export class Study {
   log = [];
   ply = 0;
 
+  static fromLink(params) {
+    const fen = params.get("fen")?.trim() || undefined;
+    let chess;
+    try {
+      // Check rights and en passant before chess.js normalizes the position.
+      if (fen && !playableFen(fen)) throw new Error("invalid position");
+      chess = new Chess(fen);
+    } catch {
+      return { study: new Study(new Chess()), error: "Invalid ?fen= parameter in URL; loaded starting position." };
+    }
+
+    const study = new Study(chess);
+    const moves = params.get("moves");
+    if (moves) {
+      for (const san of moves.split(",")) {
+        try {
+          if (chess.isGameOver()) throw new Error("game over");
+          study.play(san.trim(), { strict: true });
+          // Even strict chess.js permits a null move for analysis.
+          if (study.current.san === "--") throw new Error("skipped turn");
+        } catch {
+          return { study: new Study(new Chess(fen)), error: "Invalid move list in URL; loaded the starting position." };
+        }
+      }
+    }
+    return { study, error: null };
+  }
+
   constructor(chess) {
     this.chess = chess;
   }
@@ -20,9 +49,9 @@ export class Study {
     return this.log[this.ply - 1];
   }
 
-  play(input) {
+  play(input, options) {
     const number = this.chess.moveNumber();
-    const { from, to, promotion, lan, san, before, color } = this.chess.move(input);
+    const { from, to, promotion, lan, san, before, color } = this.chess.move(input, options);
     // Validate first. An illegal move or replaying the same move must not erase the continuation.
     if (this.log[this.ply]?.lan !== lan) {
       this.log.length = this.ply;
