@@ -36,6 +36,7 @@
 ## Contents
 
 - [What you get](#what-you-get)
+- [Standalone coach board](#standalone-coach-board)
 - [Install a release](#install-a-release)
 - [Quick start](#quick-start)
 - [Engines](#engines)
@@ -624,6 +625,28 @@ After playing a move, choose **Save PGN** beside **Moves** to download
 the selected position, result, and any verdicts and alternatives the coach
 has finished calculating. Wait for the last verdict if you want it in the
 file. Saving doesn't send the game anywhere.
+
+### Review a game
+
+Choose **Import PGN** and paste or upload one standard Chess.com or Lichess
+game, or choose **Review this game** after playing a line. The importer
+accepts comments, annotations and custom FEN starts. Export the main line
+without variations. The limit is 200,000 characters and 2,000 half-moves.
+An invalid game leaves your original board intact.
+
+Choose your side and a depth. Stockfish checks every move, even if you
+stepped back. Stop a review or change tools to cancel it. Select a row or
+scrub the graph to revisit a position. **Try instead** opens the engine line
+on a separate board. **Save full PGN** includes verdicts for the entire game.
+
+Kibitz accuracy is a study aid, not a site rating. Each move starts at 100
+and loses one point per percentage point of winning chance lost by the mover.
+The chance estimate is `100 / (1 + exp(-0.00368 × centipawns))`. Mate is
+0 or 100, and a drawn position is 50. In mate lines, mistakes score at most
+50 and blunders at most 25. A side's score averages its moves. Missed chances
+include losing or delaying a forced mate, falling below 70% from a winning
+position, or overlooking a better capture while winning. They may overlap
+the mistake and blunder counts.
 
 ---
 

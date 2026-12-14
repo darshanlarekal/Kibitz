@@ -64,17 +64,21 @@ export class Engine {
 
     analyze(fen, depth) {
         if (this.error) return Promise.reject(this.error);
+        this.stop();
         return new Promise((resolve, reject) => {
-            this.waiting?.resolve(null);
             this.waiting = { fen, depth, resolve, reject, info: null, stopped: false };
-            if (this.active && !this.active.stopped) {
-                // UCI has no request IDs. Wait for the stopped search's bestmove before sending another go.
-                this.active.stopped = true;
-                this.active.resolve(null);
-                this.worker.postMessage("stop");
-            }
             this.startNext();
         });
+    }
+
+    stop() {
+        this.waiting?.resolve(null);
+        this.waiting = null;
+        if (!this.active || this.active.stopped) return;
+        // UCI has no request IDs. Drain this search's bestmove before sending another go.
+        this.active.stopped = true;
+        this.active.resolve(null);
+        this.worker.postMessage("stop");
     }
 
     startNext() {

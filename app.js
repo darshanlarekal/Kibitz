@@ -5,13 +5,18 @@ import { Arrows, ARROW_TYPE } from "cm-chessboard/arrows";
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from "cm-chessboard/promotion";
 import { Engine } from "./engine.js";
 import { QUALITY, Study, studyPgn } from "./study.js";
+import { createDesk } from "./training/desk.js";
+import { attachReview } from "./training/review-panel.js";
+import { whiteChance } from "./training/review.js";
 
 const $ = (id) => document.getElementById(id);
 
-const ENGINE_URL = "/node_modules/stockfish/bin/stockfish-19-lite-single.js";
+const ENGINE_URL = new URL("./node_modules/stockfish/bin/stockfish-19-lite-single.js", import.meta.url);
 
-const { study, error } = Study.fromLink(new URLSearchParams(window.location.search));
-const chess = study.chess;
+// Generated study links keep the position out of the hosting server's request URL.
+const params = location.hash.startsWith("#?") ? location.hash.slice(2) : location.search;
+let { study, error } = Study.fromLink(new URLSearchParams(params));
+let chess = study.chess;
 const engine = new Engine(ENGINE_URL);
 
 // fen -> { whiteCp | whiteMate, bestUci }
@@ -31,12 +36,12 @@ const board = new Chessboard($("board"), {
   position: chess.fen(),
   orientation: COLOR.white,
   responsive: true,
-  assetsUrl: "/node_modules/cm-chessboard/assets/",
+  assetsUrl: "./node_modules/cm-chessboard/assets/",
   style: {
     cssClass: "kibitz",
     borderType: "none",
     showCoordinates: true,
-    animationDuration: 180,
+    animationDuration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180,
   },
   extensions: [
     { class: Markers, props: { autoMarkers: null } },
@@ -50,7 +55,7 @@ const board = new Chessboard($("board"), {
 board.enableMoveInput((event) => {
   switch (event.type) {
     case INPUT_EVENT_TYPE.moveInputStarted: {
-      if (chess.isGameOver()) return false;
+      if (!desk.playable || chess.isGameOver()) return false;
       const moves = chess.moves({ square: event.squareFrom, verbose: true });
       if (moves.length) board.addLegalMovesMarkers(moves);
       return true;
@@ -115,7 +120,7 @@ $("move-form").addEventListener("submit", (event) => {
 /* Game flow */
 
 function playMove(from, to, promotion) {
-  if (chess.isGameOver()) return;
+  if (!desk.playable || chess.isGameOver()) return;
   study.play({ from, to, promotion });
   showPosition(true);
 }
@@ -124,6 +129,7 @@ function showPosition(animate) {
   state.pending = study.pendingAt(state.depth);
   syncBoard(animate);
   render();
+  desk.update();
   analyzePosition();
 }
 
@@ -133,7 +139,8 @@ async function evaluate(fen, depth, token) {
   const result = await engine.analyze(fen, depth);
   if (token !== state.token) return null;
   if (!result) throw new Error("Engine returned no move");
-  const entry = { ...evalEntry(result.info, fen), bestUci: result.bestMove, depth };
+  const entry = { ...evalEntry(result.info, fen), bestUci: result.bestMove, pv: result.info?.pv?.slice(0, 8) ?? [], depth };
+  if (analysis.size >= 1024) analysis.delete(analysis.keys().next().value);
   analysis.set(fen, entry);
   return entry;
 }
@@ -173,7 +180,7 @@ async function analyzePosition() {
 }
 
 function review(ply) {
-  if (board.isPromotionDialogShown() || !study.seek(ply)) return;
+  if (desk.busy || board.isPromotionDialogShown() || !study.seek(ply)) return;
   const focus = document.activeElement;
   board.cancelMoveInput();
   showPosition(false);
@@ -187,6 +194,7 @@ function undo() {
 
 function newGame() {
   if (board.isPromotionDialogShown()) return;
+  desk.show("board");
   board.cancelMoveInput();
   study.reset();
   state.linkError = null;
@@ -237,12 +245,6 @@ function evalText(entry) {
   return `${pawns >= 0 ? "+" : "−"}${Math.abs(pawns).toFixed(1)}`;
 }
 
-function evalPercent(entry) {
-  if (!entry) return 50;
-  if (entry.whiteMate !== undefined) return entry.whiteMate > 0 ? 100 : 0;
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368 * entry.whiteCp)) - 1);
-}
-
 function sanForUci(fen, uci) {
   try {
     const probe = new Chess(fen);
@@ -276,19 +278,22 @@ function render() {
   $("turn-dot").className = "turn-dot" + (gameOver ? " none" : chess.turn() === "b" ? " black" : "");
   const turn = gameOver ? gameOverText() : `${chess.turn() === "w" ? "White" : "Black"} to move`;
   if ($("turn-label").textContent !== turn) $("turn-label").textContent = turn;
-  moveInput.disabled = $("play").disabled = gameOver;
+  moveInput.disabled = $("play").disabled = gameOver || !desk.playable;
 
   if (gameOver) {
     const checkmate = chess.isCheckmate();
     $("eval-fill").style.height = checkmate ? (chess.turn() === "w" ? "0%" : "100%") : "50%";
     $("eval-text").textContent = checkmate ? (chess.turn() === "w" ? "0-1" : "1-0") : "½-½";
   } else {
-    $("eval-fill").style.height = `${evalPercent(entry)}%`;
+    $("eval-fill").style.height = `${entry ? whiteChance(entry) : 50}%`;
     $("eval-text").textContent = evalText(entry);
   }
 
-  $("undo").disabled = $("save-pgn").disabled = study.ply === 0;
-  $("redo").disabled = $("review-note").hidden = study.ply === study.log.length;
+  $("save-pgn").disabled = study.ply === 0;
+  $("undo").disabled = desk.busy || study.ply === 0;
+  $("review-note").hidden = study.ply === study.log.length;
+  $("redo").disabled = desk.busy || study.ply === study.log.length;
+  $("review-board").textContent = study.log.length ? "Review this game" : "Try an example game";
 
   renderHint(entry, gameOver);
   renderFeedback();
@@ -366,11 +371,16 @@ function renderFeedback() {
   }
 
   box.innerHTML = `
-    <p>You played <strong>${last.san}</strong>.${last.bestSan ? ` Best was <strong>${last.bestSan}</strong>.` : ""}</p>
+    <p>You played <strong>${last.san}</strong>.</p>
     <div class="feedback-meta">
       <span class="quality ${quality.tone}">${quality.label}</span>
       ${loss ? `<span class="loss">${loss}</span>` : ""}
     </div>`;
+  if (last.bestSan) {
+    const best = document.createElement("strong");
+    best.textContent = last.bestSan;
+    box.firstElementChild.append(" Best was ", best, ".");
+  }
 }
 
 const moves = $("moves");
@@ -433,9 +443,7 @@ function renderMoves() {
       moves.scrollTop = row.offsetTop + row.offsetHeight - moves.clientHeight;
     }
   }
-  if (current && Boolean(current.quality) !== Boolean(selected.querySelector(".move-glyph"))) {
-    renderMove(selected, current);
-  }
+  if (current) renderMove(selected, current);
 }
 
 function renderMarkers(entry) {
@@ -445,7 +453,7 @@ function renderMarkers(entry) {
     board.addMarker(MARKER_TYPE.frame, study.current.from);
     board.addMarker(MARKER_TYPE.frame, study.current.to);
   }
-  if (state.hints && entry?.bestUci && !chess.isGameOver()) {
+  if (desk.active === "board" && state.hints && entry?.bestUci && !chess.isGameOver()) {
     board.addArrow(ARROW_TYPE.default, entry.bestUci.slice(0, 2), entry.bestUci.slice(2, 4));
   }
 }
@@ -499,15 +507,17 @@ moves.addEventListener("keydown", (event) => {
   }
 });
 
-$("save-pgn").addEventListener("click", () => {
-  const pgn = studyPgn(chess.getHeaders().FEN, study.log, study.ply);
+$("save-pgn").addEventListener("click", () => download(study.ply));
+
+function download(ply) {
+  const pgn = studyPgn(study.chess.getHeaders().FEN, study.log, ply);
   const url = URL.createObjectURL(new Blob([pgn], { type: "application/x-chess-pgn" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = "kibitz-study.pgn";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
-});
+}
 
 $("hints-toggle").addEventListener("change", (event) => {
   state.hints = event.target.checked;
@@ -529,10 +539,55 @@ engine.onError = () => {
 
 /* Start */
 
+function stopAnalysis() {
+  state.token++;
+  state.pending = null;
+  engine.stop();
+}
+
+const desk = createDesk({
+  get study() { return study; },
+  get depth() { return state.depth; },
+  canSwitch: () => !board.isPromotionDialogShown(),
+  cancelInput: () => board.cancelMoveInput(),
+  render,
+  seek: review,
+  download,
+  load(next, depth = state.depth) {
+    stopAnalysis();
+    board.cancelMoveInput();
+    study = next;
+    chess = next.chess;
+    state.linkError = null;
+    state.depth = depth;
+    $("depth").value = String(depth);
+    listedEnd = null;
+    syncBoard(false);
+  },
+  startBatch(depth) {
+    stopAnalysis();
+    const token = state.token;
+    state.depth = depth;
+    $("depth").value = String(depth);
+    setStatus("thinking");
+    render();
+    return (fen) => evaluate(fen, depth, token);
+  },
+  refresh() {
+    listedEnd = null;
+    showPosition(false);
+  },
+  stopAnalysis,
+});
+attachReview(desk);
+
 const boardImage = $("board").querySelector('svg[role="img"]');
 boardImage.setAttribute("aria-label", "Chess position");
 boardImage.setAttribute("aria-describedby", "turn-label position-description");
 showPosition(false);
 
 // Handy for poking at the app from the console or an automated browser.
-window.kibitz = { chess, board, playMove, undo, newGame, study, state };
+window.kibitz = {
+  get chess() { return chess; }, get study() { return study; },
+  board, playMove, undo, newGame, state,
+};
