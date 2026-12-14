@@ -90,7 +90,8 @@ export function attachProgress(desk, reviews) {
       row.append(open, remove);
       list.append(row);
     }
-    panel.append(list, element("p", `${stats.mistakes} mistakes · ${stats.blunders} blunders · ${stats.missed} missed chances.`));
+    panel.append(list, element("p", `${stats.mistakes} mistakes · ${stats.blunders} blunders · ${stats.missed} missed chances. ${stats.solved} of ${stats.attempted} attempted puzzles solved.`),
+      action("Practice missed moves", () => desk.show("puzzles")));
     if (stats.openings.length) {
       const table = element("table", null, "score-table");
       const row = table.createTHead().insertRow();

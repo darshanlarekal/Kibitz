@@ -666,6 +666,15 @@ The trend compares the newer half of scored games with the earlier half,
 in percentage points. Your average counts each scored game once.
 Choose **Remove** for one game or **Clear review history** for all games.
 
+### Practice your mistakes
+
+**Puzzles** draws from the current review and your saved games, using the
+side selected for each game. Try the engine's better move without seeing the
+evaluation or arrow. The opponent replies automatically for up to five
+half-moves. Type a move or play it on the board. **Reveal line** shows the
+answer but doesn't mark it solved. **Retry** restarts the position and
+**Return to game** restores the original board, line and orientation.
+
 ---
 
 ## The no-install alternative
