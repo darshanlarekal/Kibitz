@@ -60,6 +60,21 @@ test("engine inventory and switching follow the installed Maia weights and readi
   }
 });
 
+test("HTTP caches cannot replay a hint from a previous engine, even for terminal positions", async (t) => {
+  const { request } = await setup(t);
+  for (const engine of ["lite", "full"]) {
+    assert.equal((await request(`engine?name=${engine}`)).body.engine, engine);
+    const hint = await request("hint?depth=6");
+    assert.equal(hint.body.engine, engine);
+    assert.equal(hint.body.best.san, "e4");
+    assert.equal(hint.cache, "no-store");
+    const mate = await request("hint?moves=f3,e5,g4,Qh4%23");
+    assert.equal(mate.body.engine, engine);
+    assert.equal(mate.body.terminal, "checkmate");
+    assert.equal(mate.cache, "no-store");
+  }
+});
+
 // Only the search test needs to execute the fixture through its POSIX shebang.
 test("Maia 3 separates Elo and Top P cache entries and never caches a sample", { skip: process.platform === "win32" }, async (t) => {
   const { request, searches } = await setup(t);

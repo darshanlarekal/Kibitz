@@ -758,6 +758,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/hint") {
+    // Even cache hits must reach acceptSequence and use the currently selected engine.
+    res.setHeader("cache-control", "no-store");
     if (!clientHeader(req)) {
       res.writeHead(403, { "content-type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ error: "client header required" }));
@@ -772,12 +774,8 @@ const server = http.createServer(async (req, res) => {
     try {
       const payload = await buildHint(url, req.headers, state);
       if (state.aborted) return;
-      const cacheable = !payload.error && !payload.cancelled && !payload.stochastic;
       const status = payload.busy ? 503 : payload.error ? 400 : 200;
-      res.writeHead(status, {
-        "content-type": "application/json; charset=utf-8",
-        "cache-control": cacheable ? "public, max-age=3600" : "no-store",
-      });
+      res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(payload));
     } catch (error) {
       if (state.aborted) return;
