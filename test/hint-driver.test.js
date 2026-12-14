@@ -12,8 +12,12 @@ const noop = () => {};
 function startDriver(fetchHint = () => response(hint(80))) {
   const config = { engine: "maia3-5m", depth: 12, multiPv: 1, showOpponent: false };
   const requests = [];
+  const engineProbes = [];
   const draws = [];
-  const state = { position: { boardFen: fen }, clears: 0, aborts: 0, arrows: false, odds: false, color: "w" };
+  const state = {
+    position: { boardFen: fen }, clears: 0, aborts: 0, arrows: false, odds: false, color: "w",
+    now: 0, available: true, hidden: false,
+  };
   const svg = { setAttribute: noop };
   let onMessage;
   state.speech = [];
@@ -26,8 +30,11 @@ function startDriver(fetchHint = () => response(hint(80))) {
     chrome: { runtime: { sendMessage: noop, onMessage: { addListener(fn) { onMessage = fn; } } } },
     URLSearchParams,
     crypto: { randomUUID: () => "test-tab" },
+    performance: { now: () => state.now },
     document: {
-      body: {}, addEventListener: noop, removeEventListener: noop,
+      get hidden() { return state.hidden; },
+      body: {},
+      addEventListener: noop, removeEventListener: noop,
       querySelector(selector) {
         if (selector === ".kibitz-announcement") return region;
         if (selector === "svg.kibitz-overlay") return svg;
@@ -37,7 +44,8 @@ function startDriver(fetchHint = () => response(hint(80))) {
     },
     window: { addEventListener: noop, removeEventListener: noop },
     MutationObserver: class { observe() {} disconnect() {} },
-    setInterval: noop, clearInterval: noop, setTimeout: noop, clearTimeout: noop,
+    setInterval: noop, clearInterval: noop,
+    setTimeout: noop, clearTimeout: noop,
     __kibitzOverlay: {
       build: "0.9.2", config,
       position: () => state.position,
@@ -53,7 +61,10 @@ function startDriver(fetchHint = () => response(hint(80))) {
       coachedColor: () => state.color,
     },
     __kibitzFetch(path) {
-      if (path.startsWith("/api/engine?")) return response({ available: true });
+      if (path.startsWith("/api/engine?")) {
+        engineProbes.push(path);
+        return response({ available: state.available });
+      }
       const request = new URL(path, "http://localhost");
       requests.push(request.searchParams);
       return fetchHint(request.searchParams, requests.length);
@@ -67,7 +78,7 @@ function startDriver(fetchHint = () => response(hint(80))) {
     onMessage({ type: "kibitz:diagnostics", includeFen }, {}, (data) => { result = structuredClone(data); });
     return result;
   }
-  return { driver: env.__kibitzDriver, state, config, requests, draws, diagnostics };
+  return { driver: env.__kibitzDriver, state, config, requests, draws, diagnostics, engineProbes };
 }
 
 test("diagnostics report the current hint without exposing moves, FEN or raw errors", async () => {
@@ -285,6 +296,87 @@ test("an unsupported variant never reaches the engine", async () => {
   assert.equal(draws[0].message, "position unsupported");
   await driver.tick();
   assert.deepEqual(state.speech, ["position unsupported"]);
+});
+
+test("installing an engine restores hints on the same board without a reload", async () => {
+  const { driver, state, requests, draws, engineProbes } = startDriver();
+  state.available = false;
+  await driver.tick();
+  assert.equal(draws.at(-1).message, "engine not installed");
+  for (let poll = 1; poll <= 4; poll++) {
+    state.now = poll * 800;
+    await driver.tick();
+  }
+  assert.equal(engineProbes.length, 2);
+  assert.equal(requests.length, 0);
+  assert.deepEqual(state.speech, ["engine not installed"]);
+
+  state.available = true;
+  state.now = 4800;
+  await driver.tick();
+  assert.equal(engineProbes.length, 3);
+  assert.equal(requests.length, 1);
+  assert.equal(draws.at(-1).engine, "maia3-5m");
+  state.now = 8000;
+  await driver.tick();
+  assert.equal(engineProbes.length, 3);
+  assert.equal(requests.length, 1);
+});
+
+test("moves and resampling respect an unavailable engine's retry deadline", async () => {
+  const { driver, state, config, requests, engineProbes } = startDriver();
+  state.available = false;
+  await driver.tick();
+  state.position = { moves: ["d4"] };
+  state.available = true;
+  state.now = 1999;
+  await driver.tick();
+  driver.refresh({ resample: true });
+  await driver.tick();
+  config.paused = true;
+  await driver.tick();
+  config.paused = false;
+  await driver.tick();
+  assert.equal(engineProbes.length, 1);
+  assert.equal(requests.length, 0);
+
+  state.now = 2000;
+  await driver.tick();
+  assert.equal(engineProbes.length, 2);
+  assert.deepEqual(requests.map(q => q.get("moves")), ["d4"]);
+});
+
+test("a missing engine waits for a visible, unpaused board before retrying", async () => {
+  const { driver, state, config, requests, engineProbes } = startDriver();
+  state.available = false;
+  await driver.tick();
+  state.available = true;
+  state.now = 3000;
+  state.hidden = true;
+  await driver.tick();
+  state.hidden = false;
+  config.paused = true;
+  await driver.tick();
+  assert.equal(engineProbes.length, 1);
+  assert.equal(requests.length, 0);
+  config.paused = false;
+  await driver.tick();
+  assert.equal(engineProbes.length, 2);
+  assert.equal(requests.length, 1);
+});
+
+test("switching engines bypasses the previous engine's cooldown", async () => {
+  const { driver, state, config, requests, engineProbes } = startDriver();
+  config.engine = "full";
+  state.available = false;
+  await driver.tick();
+  config.engine = "maia3-5m";
+  state.available = true;
+  await driver.tick();
+  state.now = 2500;
+  await driver.tick();
+  assert.deepEqual(engineProbes, ["/api/engine?name=full", "/api/engine?name=maia3-5m"]);
+  assert.equal(requests.length, 1);
 });
 
 test("Maia 3 sampling changes take effect on the next hint", async () => {
