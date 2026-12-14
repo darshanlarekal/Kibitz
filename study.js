@@ -68,7 +68,8 @@ export function studyPgn(startFen, log, ply = log.length) {
 
   // chess.js 1.4's maxWidth can join a move to the next number ("Nc62.").
   // Wrap the unbroken token stream instead, keeping each coach comment together.
-  const [headers, moves] = game.pgn().split("\n\n");
+  // With no moves, chess.js separates the result from the tags with "\n " instead of "\n\n".
+  const [headers, moves] = game.pgn().split(/\n\s+/, 2);
   const text = moves.replace(/^(\d+)\. \.\.\. /, "$1... ");
   let pgn = headers + "\n";
   let width = 0;
