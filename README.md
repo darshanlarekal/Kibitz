@@ -645,6 +645,8 @@ Choose your side and a depth. Stockfish checks every move, even if you
 stepped back. Stop a review or change tools to cancel it. Select a row or
 scrub the graph to revisit a position. **Try instead** opens the engine line
 on a separate board. **Save full PGN** includes verdicts for the entire game.
+It keeps the imported result, including resignations and agreed draws.
+An unfinished prefix or a new continuation does not inherit that result.
 
 Kibitz accuracy is a study aid, not a site rating. Each move starts at 100
 and loses one point per percentage point of winning chance lost by the mover.

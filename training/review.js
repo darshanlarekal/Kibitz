@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import { playableFen } from "../hint.js";
-import { Study } from "../study.js";
+import { boardResult, PGN_RESULTS, Study } from "../study.js";
 
 const MAX_PGN_CHARS = 200_000;
 const MAX_PLIES = 2000;
@@ -101,7 +101,7 @@ function tokenizeMovetext(text) {
       continue;
     }
     let result = null;
-    for (const token of ["1/2-1/2", "1-0", "0-1", "*"]) {
+    for (const token of PGN_RESULTS) {
       if (text.startsWith(token, index) && isTokenBoundary(text, index + token.length)) {
         result = token;
         break;
@@ -171,13 +171,16 @@ export function parsePgn(text) {
   if (sanCount === 0) throw pgnError("PGN contains no moves");
   if (sanCount > MAX_PLIES) throw pgnError("PGN is too large");
 
+  const headerResult = headers.get("result")?.value;
+  if (headerResult !== undefined && !PGN_RESULTS.includes(headerResult)) throw pgnError("Invalid PGN Result tag");
   let pendingNumber = null;
-  let sawResult = false;
+  let marker;
   let moves = 0;
   for (const token of tokens) {
-    if (sawResult) throw pgnError("Unexpected trailing content after game result");
+    if (marker) throw pgnError("Unexpected trailing content after game result");
     if (token.type === "result") {
-      sawResult = true;
+      if (headerResult && headerResult !== token.value) throw pgnError("Result tag disagrees with the game result");
+      marker = token.value;
       continue;
     }
     if (token.type === "number") {
@@ -206,6 +209,12 @@ export function parsePgn(text) {
   }
   if (pendingNumber) throw pgnError("Trailing move number without a move");
   if (!moves) throw pgnError("PGN contains no moves");
+  const result = marker ?? headerResult;
+  if (result && result !== "*") {
+    const terminal = boardResult(chess);
+    if (terminal && terminal !== result) throw pgnError("Game result disagrees with the final position");
+    if (!terminal) study.current.result = result;
+  }
   return study;
 }
 
