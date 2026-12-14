@@ -4,12 +4,37 @@ import { mkdtemp, cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/pr
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { FIREFOX_GECKO_ID } from "../scripts/package-utils.mjs";
 
 const haveZip = !spawnSync("zip", ["-v"]).error && !spawnSync("unzip", ["-v"]).error;
 const version = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version;
 const chromium = `kibitz-chromium-${version}.zip`;
 const firefox = `kibitz-firefox-${version}.zip`;
 const signed = `kibitz-firefox-${version}.xpi`;
+const chromiumManifest = JSON.parse(await readFile(new URL("../extension/manifest.json", import.meta.url), "utf8"));
+const firefoxManifest = {
+  ...chromiumManifest,
+  background: { scripts: ["background.js"] },
+  browser_specific_settings: { gecko: { id: FIREFOX_GECKO_ID, strict_min_version: "140.0" } },
+};
+delete firefoxManifest.minimum_chrome_version;
+
+async function pack(root, name, extensionManifest, files = {}) {
+  const dir = await mkdtemp(path.join(root, "pack-"));
+  const contents = {
+    "manifest.json": `${JSON.stringify(extensionManifest, null, 2)}\n`,
+    "background.js": "",
+    ...files,
+  };
+  for (const [file, content] of Object.entries(contents)) {
+    const target = path.join(dir, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, content);
+  }
+  await rm(path.join(root, "dist", name), { force: true });
+  const zip = spawnSync("zip", ["-qr", path.join(root, "dist", name), "."], { cwd: dir });
+  assert.equal(zip.status, 0, zip.stderr?.toString());
+}
 
 async function setup(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "kibitz-release-"));
@@ -18,11 +43,13 @@ async function setup(t) {
   for (const file of ["package.json", "extension/manifest.json", "scripts/package-utils.mjs", "scripts/checksums.mjs", "scripts/sign-firefox.sh"]) {
     await cp(new URL(`../${file}`, import.meta.url), path.join(root, file));
   }
-  await writeFile(path.join(root, "test.txt"), "Package fixture");
-  for (const name of [chromium, firefox, signed]) {
-    const zip = spawnSync("zip", ["-q", `dist/${name}`, "test.txt"], { cwd: root });
-    assert.equal(zip.status, 0, zip.stderr?.toString());
-  }
+  await pack(root, chromium, chromiumManifest);
+  await pack(root, firefox, firefoxManifest);
+  await pack(root, signed, firefoxManifest, {
+    "META-INF/manifest.mf": "Manifest-Version: 1.0\n",
+    "META-INF/mozilla.sf": "Signature-Version: 1.0\n",
+    "META-INF/mozilla.rsa": "Fixture PKCS#7 signature\n",
+  });
   return root;
 }
 
@@ -53,6 +80,49 @@ test("signed checksums exclude unsigned builds; verification rejects wrong, dupl
   assert.notEqual(verify().status, 0, "matching hashes do not make a truncated zip valid");
   await rm(artifact);
   assert.notEqual(verify().status, 0);
+});
+
+test("verification rejects stale, wrong-browser, and unsigned archives after refreshing checksums", { skip: !haveZip }, async (t) => {
+  const root = await setup(t);
+  const dist = path.join(root, "dist");
+  const refresh = (options = ["--signed"]) => assert.equal(checksums(root, options).status, 0);
+  const verify = (options = ["--signed", "--verify"]) => checksums(root, options);
+  refresh();
+  assert.equal(verify().status, 0);
+
+  await cp(path.join(dist, chromium), path.join(dist, signed));
+  refresh();
+  assert.match(verify().stderr, /is not a Firefox package/);
+
+  await cp(path.join(dist, firefox), path.join(dist, signed));
+  refresh();
+  assert.match(verify().stderr, /no complete AMO signature entries/);
+
+  await pack(root, signed, firefoxManifest, { "META-INF/manifest.mf": "Manifest-Version: 1.0\n" });
+  refresh();
+  assert.match(verify().stderr, /no complete AMO signature entries/);
+
+  const cose = { "META-INF/cose.manifest": "Manifest-Version: 1.0\n", "META-INF/cose.sig": "COSE fixture" };
+  await pack(root, signed, firefoxManifest, cose);
+  refresh();
+  assert.equal(verify().status, 0);
+  await pack(root, signed, { ...firefoxManifest, browser_specific_settings: { gecko: { id: "other@example.org" } } }, cose);
+  refresh();
+  assert.match(verify().stderr, /not the Kibitz Firefox package/);
+
+  await pack(root, signed, { ...firefoxManifest, version: "0.0.0" }, cose);
+  refresh();
+  assert.match(verify().stderr, /contains version 0\.0\.0, expected/);
+
+  refresh([]);
+  assert.equal(verify(["--verify"]).status, 0);
+  await cp(path.join(dist, firefox), path.join(dist, chromium));
+  refresh([]);
+  assert.match(verify(["--verify"]).stderr, /is not a Chromium package/);
+
+  await pack(root, chromium, { ...chromiumManifest, name: "Different extension" });
+  refresh([]);
+  assert.match(verify(["--verify"]).stderr, /is not a Kibitz package/);
 });
 
 test("failed AMO submissions preserve the same-version XPI and all other signed builds", { skip: !haveZip || process.platform === "win32" }, async (t) => {

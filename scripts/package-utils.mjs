@@ -8,6 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.dirname(here);
 export const extensionDir = path.join(root, "extension");
 export const distDir = path.join(root, "dist");
+export const FIREFOX_GECKO_ID = "kibitz@darshanlarekal.com";
 
 const RUNTIME_FILES = [
   "background.js",

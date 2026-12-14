@@ -1,6 +1,6 @@
 // Builds the Firefox package from the shared extension runtime.
 import path from "node:path";
-import { distDir, readProject, stage, zipDir } from "./package-utils.mjs";
+import { FIREFOX_GECKO_ID, distDir, readProject, stage, zipDir } from "./package-utils.mjs";
 
 const { manifest } = await readProject();
 const out = path.join(distDir, "firefox");
@@ -11,7 +11,7 @@ const firefoxManifest = {
   },
   browser_specific_settings: {
     gecko: {
-      id: "kibitz@darshanlarekal.com",
+      id: FIREFOX_GECKO_ID,
       strict_min_version: "140.0",
       data_collection_permissions: {
         required: ["none"],
