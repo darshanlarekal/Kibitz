@@ -9,8 +9,8 @@
   if (typeof globalThis.Chess !== "function") return "kibitz coach: missing chess.js";
 
   const Chess = globalThis.Chess;
-  const worker = new Worker(URL.createObjectURL(new Blob([engineSource], { type: "text/javascript" })));
-
+  const workerUrl = URL.createObjectURL(new Blob([engineSource], { type: "text/javascript" }));
+  let worker = null;
   let ready = false;
   let active = null;
   let waiting = null;
@@ -19,8 +19,21 @@
   let observer = null;
   let destroyed = false;
 
-  worker.onmessage = (event) => {
-    const line = String(event.data).trim();
+  function connectWorker() {
+    const next = new Worker(workerUrl);
+    worker = next;
+    next.onmessage = (event) => {
+      if (destroyed || worker !== next) return;
+      handleLine(String(event.data).trim());
+    };
+    next.onerror = (event) => {
+      if (destroyed || worker !== next) return;
+      failWorker(event);
+    };
+    next.postMessage("uci");
+  }
+
+  function handleLine(line) {
     if (line === "uciok") {
       worker.postMessage("isready");
       return;
@@ -61,9 +74,23 @@
         run(next);
       }
     }
-  };
-  worker.onerror = (event) => console.error("kibitz engine failed", event);
-  worker.postMessage("uci");
+  }
+
+  function disconnectWorker() {
+    worker?.terminate();
+    worker = null;
+    ready = false;
+    active?.resolve(null);
+    waiting?.resolve(null);
+    active = waiting = null;
+  }
+
+  function failWorker(event) {
+    console.error("kibitz engine failed", event);
+    disconnectWorker();
+    const overlay = globalThis.__kibitzOverlay;
+    if (overlay && !overlay.config?.paused) overlay.draw({ error: true, message: "coach error" });
+  }
 
   function readInfo(job, line) {
     const rank = Number(/ multipv (\d+)/.exec(line)?.[1] ?? 1);
@@ -93,16 +120,13 @@
   function requestHint(fen, depth, multipv) {
     return new Promise((resolve) => {
       const job = { fen, depth, multipv, resolve };
-      if (active) {
-        if (waiting) waiting.resolve(null);
-        waiting = job;
+      if (ready && !active) return run(job);
+      waiting?.resolve(null);
+      waiting = job;
+      if (active && !active.cancelled) {
         active.cancelled = true;
         active.resolve(null);
         worker.postMessage("stop");
-      } else if (ready) {
-        run(job);
-      } else {
-        waiting = job;
       }
     });
   }
@@ -197,6 +221,15 @@
     lastFen = fen;
 
     overlay.clear();
+    // A failed worker is retried only for a new position or settings change.
+    if (!worker) {
+      try {
+        connectWorker();
+      } catch (error) {
+        failWorker(error);
+        return;
+      }
+    }
     const result = await requestHint(fen, config.depth, config.multiPv);
     if (destroyed || !result || fen !== lastFen) return;
     overlay.draw(buildHint(fen, result, config.depth));
@@ -225,7 +258,8 @@
       destroyed = true;
       observer?.disconnect();
       clearTimeout(timer);
-      worker.terminate();
+      disconnectWorker();
+      URL.revokeObjectURL(workerUrl);
       delete globalThis.__kibitzCoach;
     },
   };
