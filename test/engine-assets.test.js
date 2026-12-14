@@ -66,6 +66,39 @@ test("only verified weights are published, and an altered local file is not over
   assert.equal(await readFile(weights, "utf8"), "changed");
 });
 
+test("re-running Maia 3 setup against a verified install is an offline no-op", linux, async (t) => {
+  const { file, script, run } = await fixture(t);
+  await script("bin/uv", 'echo "$*" >> "$UV_LOG"\nexit "$UV_STATUS"');
+  await script("engines/maia3-venv/bin/python", `
+    if [ "$2" = "import torch, maia3" ]; then exit "$IMPORT_STATUS"; fi
+    printf '{"vcs_info":{"commit_id":"%s"}}' "$REVISION"`);
+  await script("engines/maia3-venv/bin/maia3-cache", `
+    [ "$3" = "--revision" ] && [ "$4" = "model-pin" ] || exit 1
+    printf %s "$DOWNLOAD" > "$HF_HOME/$2.pt"`);
+  const setup = (uvStatus, importStatus = 0) => run(["bash", "scripts/setup-maia3.sh"], {
+    REVISION: "python-pin", DOWNLOAD: "model", UV_LOG: file("uv.log"),
+    UV_STATUS: String(uvStatus), IMPORT_STATUS: String(importStatus),
+  });
+  const first = setup(0);
+  assert.equal(first.status, 0, first.stderr);
+  const marker = file("engines/maia3.ready");
+  const checkpoint = file("engines/maia3-hf/maia3-5m.pt");
+  const installs = await readFile(file("uv.log"), "utf8");
+  const weights = await readFile(checkpoint, "utf8");
+
+  const offline = setup(1);
+  assert.equal(offline.status, 0, offline.stderr);
+  assert.match(offline.stdout, /already installed and verified/);
+  assert.equal(await readFile(file("uv.log"), "utf8"), installs);
+  assert.equal(await readFile(marker, "utf8"), "");
+  assert.equal(await readFile(checkpoint, "utf8"), weights);
+
+  const broken = setup(1, 1);
+  assert.equal(broken.status, 1, broken.stderr);
+  assert.match(broken.stdout, /Installing CPU PyTorch/);
+  await assert.rejects(readFile(marker), { code: "ENOENT" });
+});
+
 test("a mismatched Maia 3 checkout or checkpoint never marks an install ready", linux, async (t) => {
   const { file, script, run } = await fixture(t);
   await script("bin/uv", 'case "$*" in *torch|*maia3.git@python-pin) exit 0;; *) exit 1;; esac');
