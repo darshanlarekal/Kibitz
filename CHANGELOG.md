@@ -3,10 +3,42 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.10.0] - 2026-12-14
+
+The [release notes](docs/releases/0.10.0.md) include installation instructions
+for the Chromium ZIP and Mozilla-signed Firefox XPI. LLM coaching is deferred.
+
+### Added
+
+- Open the standalone board from a FEN link, type moves, review the line
+  with Undo, Redo or the move list, and save an annotated PGN through the
+  selected move. Reviewing an earlier position keeps later moves and grades
+  until you play a different move.
+- Copy the displayed engine continuation and score from either site's
+  K panel. The panel also shows engine readiness, queue length and Maia 3
+  sampling controls.
+- Show win odds along the board edge with the optional Eval bar. Pause and
+  resume hints with `X`, and find all five shortcuts in the toolbar popup.
+- Reset preferences or copy diagnostics from the popup. Diagnostics exclude
+  the position by default.
+
+### Changed
+
+- Both panels support keyboard focus and announce new hints to screen
+  readers. On small boards the controls stay within reach.
+- The installer pins engine sources and verifies model downloads. The
+  doctor checks locally installed models without downloading them.
 
 ### Fixed
 
+- Reject impossible castling and en passant rights, skipped turns in move
+  histories and material that would require too many promotions.
+- Keep the side and move number of imported studies. Restore promotion
+  choices, move frames and arrows on the standalone board.
+- Cancel obsolete searches, release abandoned queue slots and recover
+  when an engine closes its input instead of crashing the local server.
+- Preserve the configured depth on analysis boards and avoid repainting
+  unchanged win odds.
 - Both site adapters use the shown FEN or verified move history for castling.
   A board without reliable history no longer guesses castling rights from
   where the rooks stand. Rewinding a game uses the rights for that ply.
@@ -176,6 +208,7 @@ with Stockfish, Maia 1, and Maia 3 running on the user's machine.
 - Signed Firefox XPI: `0.9.2`.
 - LLM coaching with memory and study guides: `0.10.0`.
 
+[0.10.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.10.0
 [0.9.2]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2
 [0.9.1]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.1
 [0.9.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.0

@@ -13,7 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-173F35?style=flat-square"></a>
   <img alt="Node 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A518-173F35?style=flat-square">
-  <img alt="Chromium and signed Firefox 0.9.2" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.9.2-D9A84E?style=flat-square">
+  <img alt="Chromium and signed Firefox 0.10.0" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.10.0-D9A84E?style=flat-square">
   <img alt="Stockfish, Maia 1 and Maia 3" src="https://img.shields.io/badge/engines-Stockfish%20%7C%20Maia-173F35?style=flat-square">
   <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-D9A84E?style=flat-square"></a>
 </p>
@@ -62,8 +62,8 @@
 - Separate board readers for lichess and chess.com.
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
-- Chromium 103+ and Firefox 140+ from the same extension code; the 0.9.2
-  Firefox package is signed.
+- Chromium 103+ and Firefox 140+ from the same extension code. Mozilla
+  signs the Firefox release for installation across browser restarts.
 - Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `X` pause, `R` re-sample.
 - Low-time Stockfish fallback: depth 8 under 20 seconds, one move under 10.
 
@@ -71,22 +71,21 @@
 
 ## Install a release
 
-Download a release from
-[GitHub Releases](https://github.com/darshanlarekal/Kibitz/releases) and read
-its notes.
+Download the [Kibitz 0.10.0 source archive](https://github.com/darshanlarekal/Kibitz/archive/refs/tags/v0.10.0.zip)
+for the local server. Extract it and follow the [quick start](#quick-start) or
+[manual setup](#manual-setup). The standalone board needs no extension.
 
-1. Set up the server with the [quick start](#quick-start) or
-   [manual setup](#manual-setup).
-2. Chromium: extract `kibitz-chromium-<version>.zip`, open
-   `chrome://extensions`, turn on Developer mode, and load the folder.
-3. Firefox 140+: download `kibitz-firefox-0.9.2.xpi` from the latest release
-   and open it with Firefox, or use `about:addons` and choose gear →
-   Install Add-on From File. It stays after Firefox restarts. Older preview
-   builds remain in the 0.9.0 and 0.9.1 releases.
-4. Open lichess or chess.com and refresh the page.
+For the overlay, install the package for your browser and refresh any open
+Lichess or Chess.com tabs:
 
-Release files are listed in `SHA256SUMS.txt`; verify them with
-`sha256sum -c SHA256SUMS.txt`.
+- **Chromium:** extract [kibitz-chromium-0.10.0.zip](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/kibitz-chromium-0.10.0.zip),
+  open `chrome://extensions`, turn on Developer mode and load the folder.
+- **Firefox 140+:** open the signed [kibitz-firefox-0.10.0.xpi](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/kibitz-firefox-0.10.0.xpi)
+  in Firefox, or choose **Install Add-on From File** in `about:addons`.
+  It stays installed after Firefox restarts.
+
+To verify both browser packages, download [SHA256SUMS.txt](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/SHA256SUMS.txt)
+to the same folder and run `sha256sum -c SHA256SUMS.txt`.
 
 **Firefox for Android 142+:** the server must be reachable at `127.0.0.1:4173`
 on the phone. Installing the extension alone does not connect to a computer
@@ -224,8 +223,7 @@ Firefox 140+ local build:
 With `zip` installed, the build also writes `dist/kibitz-chromium-<version>.zip`
 and `dist/kibitz-firefox-<version>.zip`. The local Firefox build is unsigned
 and disappears on restart when loaded temporarily. For a persistent install,
-download `kibitz-firefox-0.9.2.xpi` from the
-[0.9.2 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2).
+use the signed XPI from the [0.10.0 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.10.0).
 
 After changing an overlay or driver, run `npm run build:ext` and
 `npm run build:packages`. Reload the extension and refresh the site.
@@ -234,9 +232,8 @@ The standalone coach board is at http://localhost:4173 after `npm start`.
 
 ### Signing the Firefox build
 
-0.9.2 is already signed and published as `kibitz-firefox-0.9.2.xpi`, so this
-step is only needed for a newer version. Newer versions follow the same flow
-and are published after AMO signs them.
+Maintainers sign each Firefox release through Mozilla before publishing.
+Skip this step for local builds.
 
 Create an AMO API key and secret in the
 [Firefox developer hub](https://addons.mozilla.org/developers/addons), then
@@ -251,8 +248,10 @@ npm run sign:firefox
 The script builds both packages and submits the Firefox folder to AMO as an
 unlisted add-on. It replaces `dist/kibitz-firefox-<version>.xpi` only after
 successful signing and writes checksums for the Chromium ZIP and signed XPI.
-Before uploading them, run `npm run verify:release -- --signed`. For an
-unsigned build, use `npm run checksums` and `npm run verify:release` instead.
+Run `npm run verify:release -- --signed` and upload the Chromium ZIP, signed
+XPI and `SHA256SUMS.txt` from that same build, replacing any staged ZIP.
+For local unsigned builds only, use `npm run checksums` and
+`npm run verify:release` instead.
 The API secret is read from the environment and never written to the repo.
 
 ---
@@ -685,13 +684,9 @@ not the system compiler, PyTorch or all transitive Python packages.
 
 ## Roadmap
 
-- `0.10.0`: optional LLM coaching with memory and study guides.
-- Signed Firefox XPI: 0.9.2 is published; sign each newer release after AMO
-  review.
-- Later: move verdicts, threat hints, and one-line move reasons.
-
-LLM coaching is not available yet. It will be opt-in and will not run during
-a live game.
+Planned features include threat hints, one-line move explanations and optional
+LLM coaching with memory and study guides. LLM coaching is not available yet.
+It will be opt-in and will not run during a live game.
 
 ---
 
@@ -705,9 +700,8 @@ Read [PRIVACY.md](PRIVACY.md) for the full policy.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the release history and
-[the 0.9.2 release notes](docs/releases/0.9.2.md) for install and known
-limitations.
+See [the 0.10.0 release notes](docs/releases/0.10.0.md) for downloads and
+installation instructions, or [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ---
 
