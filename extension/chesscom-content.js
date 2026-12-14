@@ -664,7 +664,7 @@
         cursor:grab; display:grid; place-items:center; padding:0; opacity:.6; transition:opacity .15s; touch-action:none; }
       .kibitz-toggle:hover, .kibitz-toggle:focus-visible { opacity:1; outline:2px solid #d9a84e; outline-offset:1px; }
       .kibitz-toggle.dragging { cursor:grabbing; opacity:1; }
-      .kibitz-panel { position:absolute; top:40px; right:8px; z-index:12; width:208px; padding:12px; border-radius:10px;
+      .kibitz-panel { position:absolute; top:40px; right:8px; z-index:12; box-sizing:content-box; width:208px; padding:12px; border-radius:10px;
         border:1px solid #463d2e; background:rgba(20,17,12,.96); display:flex; flex-direction:column; gap:10px;
         max-height:calc(min(var(--kibitz-room, 100%), 100% - 48px) - 26px);
         overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; color-scheme:dark;
@@ -680,7 +680,8 @@
       .kibitz-seg button { width:22px; height:22px; border-radius:4px; border:1px solid #463d2e; background:transparent;
         color:#a89c86; font:600 11px/1 system-ui; cursor:pointer; padding:0; }
       .kibitz-seg button.on { background:#d9a84e; border-color:#d9a84e; color:#14110c; }
-      .kibitz-panel select { background:#14110c; color:#f1e8d5; border:1px solid #463d2e; border-radius:4px;
+      .kibitz-panel select { box-sizing:border-box; min-width:0; max-width:100%;
+        background:#14110c; color:#f1e8d5; border:1px solid #463d2e; border-radius:4px;
         font:500 11px system-ui; padding:2px 4px; }
       .kibitz-panel select:disabled { opacity:.45; cursor:not-allowed; }
       .kibitz-panel input { accent-color:#d9a84e; margin:0; }
