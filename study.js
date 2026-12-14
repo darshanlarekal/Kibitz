@@ -45,6 +45,36 @@ export class Study {
     return true;
   }
 
+  gradeCurrent(before, after) {
+    const record = this.current;
+    const sign = record.color === "w" ? 1 : -1;
+    record.enginePick = record.lan === before.bestUci;
+
+    // Forced results outrank every centipawn score. Mate distance isn't a pawn loss.
+    const winnerBefore = Math.sign(before.whiteMate ?? 0);
+    const winnerAfter = after.whiteResult ?? Math.sign(after.whiteMate ?? 0);
+    if (winnerBefore || winnerAfter) {
+      record.loss = null;
+      if (record.enginePick || after.whiteResult) {
+        record.quality = "best";
+      } else if (winnerBefore !== winnerAfter) {
+        record.quality = (winnerBefore - winnerAfter) * sign > 0 ? "blunder" : "best";
+      } else {
+        const delay = (after.whiteMate - before.whiteMate) * sign;
+        record.quality = delay > 2 ? "blunder" : delay > 0 ? "mistake" : "best";
+      }
+      return;
+    }
+
+    const loss = Math.max(0, (before.whiteCp - (after.whiteCp ?? 0)) * sign);
+    record.loss = loss / 100;
+    if (record.enginePick || loss < 15) record.quality = "best";
+    else if (loss < 45) record.quality = "good";
+    else if (loss < 90) record.quality = "inaccuracy";
+    else if (loss < 220) record.quality = "mistake";
+    else record.quality = "blunder";
+  }
+
   reset() {
     this.chess.reset();
     this.log.length = this.ply = 0;
