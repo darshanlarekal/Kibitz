@@ -217,8 +217,21 @@ have() {
   command -v "$1" >/dev/null 2>&1
 }
 
-node_major() {
-  node -p 'process.versions.node.split(".")[0]' 2>/dev/null || printf '0'
+check_node() {
+  local version
+  if ! have node; then
+    fail "Node.js was not found. Install Node 18 or newer."
+    return 1
+  fi
+  if ! version="$(node -v)" || [[ ! "$version" =~ ^v([0-9]+)\. ]]; then
+    fail "Could not read the Node.js version. Install Node 18 or newer."
+    return 1
+  fi
+  if [ "${BASH_REMATCH[1]}" -lt 18 ]; then
+    fail "Node $version is too old. Node 18 or newer is required."
+    return 1
+  fi
+  ok "Node $version"
 }
 
 disk_mb() {
@@ -322,19 +335,8 @@ run_step() {
 }
 
 check_core() {
-  local problems=0 major
-  if ! have node; then
-    fail "Node.js was not found. Install Node 18 or newer."
-    problems=$((problems + 1))
-  else
-    major="$(node_major)"
-    if [ "${major:-0}" -lt 18 ]; then
-      fail "Node $(node -v) is too old. Node 18 or newer is required."
-      problems=$((problems + 1))
-    else
-      ok "Node $(node -v)"
-    fi
-  fi
+  local problems=0
+  check_node || problems=$((problems + 1))
   if ! have npm; then
     fail "npm was not found. It normally ships with Node."
     problems=$((problems + 1))
@@ -567,12 +569,7 @@ doctor() {
   if [ -r /etc/os-release ]; then
     info "$( . /etc/os-release 2>/dev/null; printf '%s' "${PRETTY_NAME:-}" )"
   fi
-  if have node; then
-    ok "Node $(node -v)"
-  else
-    fail "Node not found"
-    problems=$((problems + 1))
-  fi
+  check_node || problems=$((problems + 1))
   if have npm; then
     ok "npm $(npm -v 2>/dev/null || printf '?')"
   else
