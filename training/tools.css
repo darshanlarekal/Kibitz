@@ -102,6 +102,10 @@ a:hover { color: var(--parchment); }
 .line-row[aria-current] { border: 1px solid var(--brass); background: var(--surface-raised); border-radius: 6px; }
 .line-row:focus-visible { outline-offset: -3px; }
 .line-row .move-glyph { text-align: right; font-size: 0.82rem; }
+.opening-choice strong { color: var(--brass-bright); }
+.opening-choice span, .book-match span { font-size: 0.85rem; color: var(--muted); }
+.opening-choice span { text-align: right; }
+.book-match { flex-direction: column; align-items: start; gap: 4px; }
 @media (min-width: 841px) and (min-height: 690px) {
   .board-column { position: sticky; top: 20px; }
 }

@@ -648,6 +648,15 @@ include losing or delaying a forced mate, falling below 70% from a winning
 position, or overlooking a better capture while winning. They may overlap
 the mistake and blunder counts.
 
+### Explore openings
+
+Open **Openings** and play a named continuation, or search for a name or ECO
+code such as `C60`. The search loads a line on the board. Use **Undo** to
+explore another branch. Kibitz matches the position, not just the move order.
+Outside the book it labels the last known opening. The
+[Lichess opening database](https://github.com/lichess-org/chess-openings)
+ships with the board; it doesn't make remote queries or estimate popularity.
+
 ---
 
 ## The no-install alternative
