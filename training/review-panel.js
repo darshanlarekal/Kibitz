@@ -1,3 +1,4 @@
+import { Chess } from "chess.js";
 import { QUALITY } from "../study.js";
 import { parsePgn, reviewGame } from "./review.js";
 import { action, byId, element, moveLabel, percent, sideName } from "./desk.js";
@@ -24,6 +25,7 @@ function importGame(open, submit) {
     file.value = "";
     text.value = sample;
     byId("player").value = "b";
+    byId("remember").checked = false;
     error.textContent = "";
     run.disabled = false;
     text.focus();
@@ -63,7 +65,7 @@ function importGame(open, submit) {
       return;
     }
     dialog.close();
-    submit(study, byId("player").value, Number(byId("review-depth").value));
+    submit(study, byId("player").value, Number(byId("review-depth").value), byId("remember").checked);
     text.value = file.value = "";
   });
 }
@@ -129,6 +131,10 @@ export function attachReview(desk) {
     get current() {
       return lastMove && lastMove === board.study.log.at(-1) && entry.report.depth === board.depth ? entry : null;
     },
+    forget() {
+      lastMove = entry = selection = null;
+      panel.replaceChildren();
+    },
     display(next) {
       entry = next;
       player = next.color;
@@ -152,7 +158,7 @@ export function attachReview(desk) {
     render();
   }
 
-  async function run(color, depth) {
+  async function run(color, depth, save) {
     if (request) return;
     player = color;
     const controller = new AbortController();
@@ -185,11 +191,21 @@ export function attachReview(desk) {
       render();
       return;
     }
+    let opening = "";
+    try {
+      const { explore } = await import("./openings.js");
+      const last = report.items.at(-1);
+      const end = new Chess(last.before).move(last.san).after;
+      opening = explore(end, report.items).name ?? "";
+    } catch {
+      // A missing book must not discard a completed engine review.
+      opening = "Book unavailable";
+    }
     if (controller.signal.aborted) return;
     desk.busy = false;
     request = null;
-    const result = { id: "current", date: Date.now(), color, report, opening: "", practice: {} };
-    reviews.display(result);
+    const result = { id: "current", date: Date.now(), color, report, opening, practice: {} };
+    reviews.display(save ? reviews.onComplete(result) : result);
     const turningPoint = report.items.filter(item => item.color === player && (item.missed || ["blunder", "mistake"].includes(item.quality)))
       .sort((a, b) => a.accuracy - b.accuracy)[0];
     if (turningPoint) board.seek(turningPoint.ply);
@@ -254,12 +270,19 @@ export function attachReview(desk) {
         control.append(input);
         options.append(control);
       }
-      panel.append(options, action("Start review", () => run(side.value, Number(depth.value)), "btn btn-primary"));
+      const save = byId("remember").parentElement.cloneNode(true);
+      const check = save.querySelector("input");
+      check.removeAttribute("id");
+      check.checked = true;
+      panel.append(options, save, action("Start review", () => run(side.value, Number(depth.value), check.checked), "btn btn-primary"));
       return;
     }
     const { report, color } = entry;
     const intro = element("p", `${sideName(color)} · ${report.items.length} moves · depth ${report.depth}`);
+    if (entry.opening) intro.prepend(`${entry.opening} · `);
     panel.append(intro, scoreTable(report.sides));
+    if (entry.id === "current") panel.append(element("p", "Not saved to Progress."));
+    else if (reviews.warning()) panel.append(element("p", reviews.warning(), "notice"));
     const slider = element("input");
     slider.type = "range";
     slider.min = 0;
@@ -285,11 +308,11 @@ export function attachReview(desk) {
     selectMove();
   }
 
-  function start(study, color, depth) {
+  function start(study, color, depth, save = false) {
     stop();
     desk.show("review");
     board.load(study, depth);
-    run(color, depth);
+    run(color, depth, save);
   }
   function example() { start(parsePgn(sample), "b", 8); }
   importGame(board.canSwitch, start);

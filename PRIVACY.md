@@ -13,8 +13,12 @@ or remote Kibitz service.
   extension storage. The overlay also keeps a copy in the site's
   `localStorage` so it can load quickly. Kibitz does not sync these settings
   to a server.
-- Kibitz does not save a game archive, build a player profile, or send games
-  to an AI provider.
+- On the standalone board, **Save this review in this browser** is checked by
+  default. Uncheck it to skip history. **Progress** keeps up to 30 reviewed
+  games in local storage, including the side you played, positions, moves,
+  date, opening and scores. It doesn't store PGN headers or comments.
+  Remove a single game or clear the history in **Progress**. This does not
+  reset the current board. The example is not saved by default.
 
 ## Network requests
 

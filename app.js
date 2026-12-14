@@ -9,6 +9,7 @@ import { createDesk } from "./training/desk.js";
 import { attachReview } from "./training/review-panel.js";
 import { whiteChance } from "./training/review.js";
 import { attachOpenings } from "./training/openings-panel.js";
+import { attachProgress } from "./training/progress-panel.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -584,8 +585,9 @@ const desk = createDesk({
   },
   stopAnalysis,
 });
-attachReview(desk);
+const reviews = attachReview(desk);
 attachOpenings(desk);
+attachProgress(desk, reviews);
 
 const boardImage = $("board").querySelector('svg[role="img"]');
 boardImage.setAttribute("aria-label", "Chess position");
