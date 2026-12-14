@@ -17,8 +17,12 @@ need() {
 }
 
 need git
+need node
 
 mkdir -p "$ENG" "$HF"
+revision="$(node "$ROOT/scripts/engine-assets.mjs" maia3-revision)"
+source_url="git+https://github.com/CSSLab/maia3.git@$revision"
+rm -f "$ENG/maia3.ready"
 
 if [ ! -x "$PY" ]; then
   if command -v uv >/dev/null 2>&1; then
@@ -34,19 +38,16 @@ if command -v uv >/dev/null 2>&1; then
   echo "Installing CPU PyTorch..."
   uv pip install --python "$PY" --index-url https://download.pytorch.org/whl/cpu torch
   echo "Installing maia3..."
-  uv pip install --python "$PY" "git+https://github.com/CSSLab/maia3.git"
+  uv pip install --python "$PY" "$source_url"
 else
   "$PY" -m pip install --upgrade pip
   echo "Installing CPU PyTorch..."
   "$PY" -m pip install --index-url https://download.pytorch.org/whl/cpu torch
   echo "Installing maia3..."
-  "$PY" -m pip install "git+https://github.com/CSSLab/maia3.git"
+  "$PY" -m pip install "$source_url"
 fi
 
-for model in maia3-5m maia3-23m maia3-79m; do
-  echo "Caching $model..."
-  HF_HOME="$HF" "$VENV/bin/maia3-cache" --model "$model"
-done
+node "$ROOT/scripts/engine-assets.mjs" maia3 --install
 
 touch "$ENG/maia3.ready"
 echo "Maia 3 is ready. Pick a Maia 3 model and rating in Kibitz."

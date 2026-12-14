@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+
+const driverScript = await readFile(new URL("../extension/hint-driver.js", import.meta.url), "utf8");
+const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1";
+const hint = (cp) => ({ fen, turn: "b", engine: "maia3-5m", lines: [{ uci: "e7e5", whitePovCp: null }], eval: { whitePovCp: cp } });
+const response = (body) => ({ ok: true, body: JSON.stringify(body) });
+const noop = () => {};
+
+function startDriver(fetchHint = () => response(hint(80))) {
+  const config = { engine: "maia3-5m", depth: 12, multiPv: 1, showOpponent: false };
+  const requests = [];
+  const draws = [];
+  const state = { position: { boardFen: fen }, clears: 0, aborts: 0, arrows: false, odds: false, color: "w" };
+  const svg = { setAttribute: noop };
+  let onMessage;
+  state.speech = [];
+  const region = {
+    isConnected: true,
+    get textContent() { return state.speech.at(-1) ?? ""; },
+    set textContent(value) { state.speech.push(value); },
+  };
+  const env = {
+    chrome: { runtime: { sendMessage: noop, onMessage: { addListener(fn) { onMessage = fn; } } } },
+    URLSearchParams,
+    crypto: { randomUUID: () => "test-tab" },
+    document: {
+      body: {}, addEventListener: noop, removeEventListener: noop,
+      querySelector(selector) {
+        if (selector === ".kibitz-announcement") return region;
+        if (selector === "svg.kibitz-overlay") return svg;
+        if (selector === ".kibitz-panel .kibitz-odds[hidden]" && !state.odds) return {};
+        return null;
+      },
+    },
+    window: { addEventListener: noop, removeEventListener: noop },
+    MutationObserver: class { observe() {} disconnect() {} },
+    setInterval: noop, clearInterval: noop, setTimeout: noop, clearTimeout: noop,
+    __kibitzOverlay: {
+      build: "0.9.2", config,
+      position: () => state.position,
+      lowTime: () => state.lowTime,
+      isEmpty: () => !state.arrows,
+      clear: () => state.clears++,
+      draw(data) {
+        draws.push(data);
+        state.arrows = Boolean(data.lines?.length && this.myTurn(data.turn));
+        state.odds = Boolean(data.eval);
+      },
+      myTurn: (turn) => config.showOpponent || turn === state.color,
+      coachedColor: () => state.color,
+    },
+    __kibitzFetch(path) {
+      if (path.startsWith("/api/engine?")) return response({ available: true });
+      const request = new URL(path, "http://localhost");
+      requests.push(request.searchParams);
+      return fetchHint(request.searchParams, requests.length);
+    },
+    __kibitzAbort() { state.aborts++; },
+  };
+  runInNewContext(driverScript, env);
+  env.__kibitzStartDriver({ boardSelector: "board", boardMutation: () => true, boardSignature: () => "board" });
+  function diagnostics(includeFen = false) {
+    let result;
+    onMessage({ type: "kibitz:diagnostics", includeFen }, {}, (data) => { result = structuredClone(data); });
+    return result;
+  }
+  return { driver: env.__kibitzDriver, state, config, requests, draws, diagnostics };
+}
+
+test("diagnostics report the current hint without exposing moves, FEN or raw errors", async () => {
+  const { driver, state, diagnostics } = startDriver((_query, count) => count === 1
+    ? { ...response(hint(80)), status: 200 }
+    : { ok: false, status: 503, body: JSON.stringify({ error: `private ${fen}` }) });
+  state.position.moves = ["e4"];
+  await driver.tick();
+  assert.deepEqual(diagnostics(), {
+    build: "0.9.2", state: "drawn-quick", request: { viaRelay: true, status: 200, error: null },
+  });
+  assert.equal(diagnostics(true).fen, fen);
+  state.position = { transient: true };
+  assert.equal(diagnostics(true).fen, null);
+  state.position = { moves: ["d4"] };
+  await driver.tick();
+  assert.deepEqual(diagnostics(), {
+    build: "0.9.2", state: "fetch-failed", request: { viaRelay: true, status: 503, error: "http" },
+  });
+});
+
+test("returning a lifted piece re-requests an unfinished hint without accepting its stale result", async () => {
+  let resolveFirst;
+  let reportStart;
+  const started = new Promise((resolve) => { reportStart = resolve; });
+  const first = new Promise((resolve) => { resolveFirst = resolve; });
+  const { driver, state, requests, draws, diagnostics } = startDriver((_query, count) => {
+    if (count !== 1) return { ...response(hint(80)), status: 200 };
+    reportStart();
+    return first;
+  });
+  const run = driver.tick();
+  await started;
+  state.position = { transient: true };
+  await driver.tick();
+  assert.equal(state.aborts, 1);
+  assert.equal(state.clears, 0);
+  state.position = { boardFen: fen };
+  await driver.tick();
+  resolveFirst({ ...response(hint(-80)), status: 202 });
+  await run;
+  assert.equal(diagnostics().request.status, 200);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].get("boardFen"), fen);
+  assert.deepEqual(draws.map((draw) => draw.eval.whitePovCp), [80]);
+});
+
+test("a completed hint stays visible during a drag and toggling opponent arrows keeps the same score", async () => {
+  const { driver, state, config, requests, draws } = startDriver();
+  await driver.tick();
+  state.position = { transient: true };
+  await driver.tick();
+  state.position = { boardFen: fen };
+  await driver.tick();
+  assert.equal(state.clears, 0);
+  assert.equal(state.aborts, 0);
+  assert.equal(requests.length, 1);
+  config.showOpponent = true;
+  driver.refresh();
+  await driver.tick();
+  assert.equal(requests.length, 1);
+  assert.deepEqual(draws.map((draw) => draw.eval.whitePovCp), [80, 80]);
+  driver.refresh({ resample: true });
+  await driver.tick();
+  assert.equal(requests.length, 2);
+});
+
+test("idle odds-only polls do not repaint, but missing odds or arrows recover without a search", async () => {
+  const { driver, requests, draws, state } = startDriver();
+  await driver.tick();
+  for (let i = 0; i < 50; i++) await driver.tick();
+  assert.equal(draws.length, 1);
+  assert.equal(state.odds, true);
+  assert.equal(state.arrows, false);
+  state.odds = false;
+  await driver.tick();
+  assert.equal(state.odds, true);
+  state.color = "b";
+  await driver.tick();
+  assert.equal(state.arrows, true);
+  state.arrows = false;
+  await driver.tick();
+  assert.equal(state.arrows, true);
+  assert.equal(requests.length, 1);
+});
+
+test("a finished game can have an empty SVG even on the coached turn", async () => {
+  const { driver, config, draws } = startDriver(() => response({ turn: "b", terminal: "draw", lines: [] }));
+  config.showOpponent = true;
+  await driver.tick();
+  await driver.tick();
+  assert.equal(draws.length, 1);
+});
+
+test("copying follows the coached position, even before the next poll or during a drag", async () => {
+  const { driver, state, config, requests } = startDriver(() => response({
+    ...hint(-20), variation: "e5 Nf3 Nc6", eval: { text: "−0.2" },
+  }));
+  assert.equal(driver.currentLine(), null);
+  await driver.tick();
+  assert.equal(driver.currentLine(), null);
+  config.showOpponent = true;
+  await driver.tick();
+  assert.equal(driver.currentLine(), "e5 Nf3 Nc6 (−0.2)");
+  state.position = { transient: true };
+  assert.equal(driver.currentLine(), null);
+  await driver.tick();
+  state.position = { boardFen: fen };
+  await driver.tick();
+  assert.equal(driver.currentLine(), "e5 Nf3 Nc6 (−0.2)");
+  assert.equal(requests.length, 1);
+  state.position = { moves: ["d4"] };
+  assert.equal(driver.currentLine(), null);
+  state.position = { boardFen: fen };
+  driver.refresh({ resample: true });
+  assert.equal(driver.currentLine(), null);
+  await driver.tick();
+  config.paused = true;
+  assert.equal(driver.currentLine(), null);
+});
+
+test("copy never offers a stale line after a failure, game end or engine switch", async () => {
+  const { driver, config, state } = startDriver((query, count) => {
+    if (count === 1) return response({ ...hint(0), variation: "c5" });
+    if (count === 2) return { ok: false, status: 503 };
+    return response({ ...hint(0), terminal: "draw", lines: [], eval: null });
+  });
+  state.color = "b";
+  await driver.tick();
+  assert.equal(driver.currentLine(), "c5");
+  config.engine = "lite";
+  assert.equal(driver.currentLine(), null);
+  config.engine = "maia3-5m";
+  driver.refresh({ resample: true });
+  await driver.tick();
+  assert.equal(driver.currentLine(), null);
+  await driver.tick();
+  assert.equal(driver.currentLine(), null);
+});
+
+test("a failed deep search retires the quick line even when the arrows remain", async () => {
+  let quickLine;
+  const { driver, state, config, diagnostics } = startDriver((query, count) => {
+    if (count === 1) return response({ ...hint(0), engine: "lite", variation: "e5 Nf3" });
+    quickLine = driver.currentLine();
+    return { ok: false, status: 503 };
+  });
+  config.engine = "lite";
+  state.color = "b";
+  await driver.tick();
+  assert.equal(quickLine, "e5 Nf3");
+  assert.equal(driver.currentLine(), null);
+  assert.equal(state.arrows, true);
+  assert.deepEqual(state.speech, ["Best e7e5. Even."]);
+  assert.equal(diagnostics().request.error, "http");
+});
+
+test("only the final Stockfish recommendation is announced, not low-time searches or repaints", async () => {
+  const { driver, config, state, requests } = startDriver((_query, count) =>
+    response({ ...hint(count === 2 ? -44 : 100), engine: "lite", best: { uci: "e7e5", san: "e5" } }));
+  config.engine = "lite";
+  state.color = "b";
+  await driver.tick();
+  state.lowTime = { depth: 8, multiPv: 1 };
+  await driver.tick();
+  state.arrows = false;
+  await driver.tick();
+  assert.equal(requests.length, 3);
+  assert.deepEqual(state.speech, ["Best e5. Black ahead by 0.4."]);
+  state.position = { moves: ["d4"] };
+  await driver.tick();
+  assert.deepEqual(state.speech.slice(-2), ["", "Best e5. White ahead by 1.0."]);
+});
+
+test("a failed deep search announces the usable quick result", async () => {
+  const { driver, config, state } = startDriver((_query, count) => count === 1
+    ? response({ ...hint(30), engine: "lite", eval: { whitePovMate: 3 } })
+    : { ok: false, error: "timeout" });
+  config.engine = "lite";
+  state.color = "b";
+  await driver.tick();
+  assert.deepEqual(state.speech, ["Best e7e5. White mates in 3."]);
+});
+
+test("opponent hints, re-sampling, pause and retry respect what the user can see", async () => {
+  const { driver, config, state } = startDriver((_query, count) => {
+    if (count > 3) return { ok: false, error: "timeout" };
+    const best = count === 3 ? { uci: "c7c5", san: "c5" } : { uci: "e7e5", san: "e5" };
+    return response({ ...hint(50), best });
+  });
+  await driver.tick();
+  assert.deepEqual(state.speech, []);
+  config.showOpponent = true;
+  driver.refresh();
+  await driver.tick();
+  for (let i = 0; i < 2; i++) {
+    driver.refresh({ resample: true });
+    await driver.tick();
+  }
+  assert.deepEqual(state.speech, ["Best e5. White ahead by 0.5.", "Best c5. White ahead by 0.5."]);
+  config.paused = true;
+  driver.refresh();
+  assert.equal(state.speech.at(-1), "");
+  config.paused = false;
+  await driver.tick();
+  await driver.tick();
+  assert.deepEqual(state.speech.slice(-2), ["", "engine timed out"]);
+});
+
+test("an unsupported variant never reaches the engine", async () => {
+  const { driver, state, requests, draws } = startDriver();
+  state.position = { unsupported: true };
+  await driver.tick();
+  assert.equal(requests.length, 0);
+  assert.equal(draws[0].message, "position unsupported");
+  await driver.tick();
+  assert.deepEqual(state.speech, ["position unsupported"]);
+});
+
+test("Maia 3 sampling changes take effect on the next hint", async () => {
+  const { driver, config, requests } = startDriver();
+  config.maia3Temp = 0;
+  config.maia3TopP = 1;
+  await driver.tick();
+  assert.equal(requests.at(-1).get("temperature"), "0");
+  assert.equal(requests.at(-1).get("topP"), "1");
+
+  config.maia3Temp = 0.5;
+  config.maia3TopP = 0.8;
+  driver.refresh();
+  await driver.tick();
+  assert.equal(requests.length, 2);
+  assert.equal(requests.at(-1).get("temperature"), "0.5");
+  assert.equal(requests.at(-1).get("topP"), "0.8");
+
+  // Temperature 0 disables Top P in the panel but keeps its stored value.
+  config.maia3Temp = 0;
+  driver.refresh();
+  await driver.tick();
+  assert.equal(requests.length, 3);
+  assert.equal(requests.at(-1).get("temperature"), "0");
+  assert.equal(requests.at(-1).get("topP"), "0.8");
+});

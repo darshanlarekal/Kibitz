@@ -266,7 +266,8 @@ input[type="checkbox"] {
   color: #8a806d;
 }
 
-.foot {
+.foot,
+.board-shortcuts {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -276,10 +277,29 @@ input[type="checkbox"] {
   color: #a89c86;
 }
 
+.board-shortcuts {
+  border-top: 1px solid #2b2419;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  white-space: nowrap;
+}
+
+.board-shortcuts kbd {
+  font: inherit;
+  font-weight: 700;
+  color: #f1e8d5;
+}
+
 .foot-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
+}
+
+#version {
+  flex: none;
 }
 
 .foot-btn {
@@ -308,6 +328,87 @@ input[type="checkbox"] {
 
 .foot a:hover {
   text-decoration: underline;
+}
+
+.diagnostic-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.diagnostic-actions button {
+  min-height: 34px;
+  border-color: #625544;
+}
+
+.diagnostic-actions button[aria-disabled] {
+  cursor: wait;
+  color: #a89c86;
+}
+
+@media (pointer: coarse) {
+  .diagnostic-actions button {
+    min-height: 44px;
+  }
+}
+
+.confirm-dialog {
+  width: calc(100% - 32px);
+  max-width: 268px;
+  padding: 14px 16px;
+  border: 1px solid #2b2419;
+  border-radius: 8px;
+  background: #171410;
+  color: #f1e8d5;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(10, 8, 6, 0.72);
+}
+
+.confirm-dialog h2 {
+  margin: 0 0 8px;
+}
+
+.confirm-copy {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #f1e8d5;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.confirm-btn {
+  appearance: none;
+  border: 1px solid #2b2419;
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: #100e0a;
+  color: #f1e8d5;
+  font: 600 11px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.confirm-btn:hover {
+  border-color: #463d2e;
+  background: #211b13;
+}
+
+.confirm-btn.danger {
+  border-color: #d9a84e;
+  background: #d9a84e;
+  color: #171410;
+}
+
+.confirm-btn.danger:hover {
+  border-color: #e6bb68;
+  background: #e6bb68;
 }
 
 :focus-visible {

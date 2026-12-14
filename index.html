@@ -8,6 +8,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/node_modules/cm-chessboard/assets/chessboard.css">
+  <link rel="stylesheet" href="/node_modules/cm-chessboard/assets/extensions/arrows/arrows.css">
+  <link rel="stylesheet" href="/node_modules/cm-chessboard/assets/extensions/markers/markers.css">
+  <link rel="stylesheet" href="/node_modules/cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -31,16 +34,18 @@
           <span class="eval-tick"></span>
         </div>
         <div id="board" class="board-container"></div>
+        <span id="position-description" hidden></span>
       </div>
       <div class="turn-line">
         <span class="turn-dot" id="turn-dot"></span>
-        <span id="turn-label">White to move</span>
+        <span id="turn-label" role="status">White to move</span>
         <span class="eval-text" id="eval-text">·</span>
       </div>
       <div class="board-controls">
         <button id="new-game" class="btn btn-primary">New game</button>
-        <button id="undo" class="btn" disabled>Undo</button>
         <button id="flip" class="btn">Flip board</button>
+        <button id="undo" class="btn" disabled>Undo</button>
+        <button id="redo" class="btn" disabled>Redo</button>
       </div>
     </section>
 
@@ -56,9 +61,23 @@
       <div class="hint-card" id="hint-card" aria-live="polite"></div>
       <div class="feedback" id="feedback" aria-live="polite"></div>
 
+      <form id="move-form" class="move-form">
+        <label for="move">Move</label>
+        <input id="move" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="e4 or e2e4" aria-describedby="move-help move-error">
+        <span id="move-help" hidden>Enter a move such as e4, e2e4, or a7a8q for promotion.</span>
+        <button class="btn" id="play" type="submit">Play</button>
+        <span id="move-error" role="alert"></span>
+      </form>
+
       <div class="moves-block">
-        <h3>Moves</h3>
-        <ol class="moves" id="moves"></ol>
+        <div class="moves-head">
+          <h3>Moves</h3>
+          <button class="btn" id="save-pgn" type="button" disabled
+                  title="Download the moves and completed coach feedback">Save PGN</button>
+        </div>
+        <ol class="moves" id="moves" aria-label="Move history"></ol>
+        <p class="review-note" id="review-note" hidden>Playing a different move replaces later moves. Save PGN stops at this position.</p>
         <p class="empty" id="moves-empty">No moves yet. The board is yours.</p>
       </div>
 

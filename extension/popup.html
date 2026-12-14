@@ -111,7 +111,20 @@
         <span class="label">Opponent hints</span>
         <input id="opponent" type="checkbox">
       </label>
+      <label class="row" for="eval-bar">
+        <span class="label">Eval bar</span>
+        <input id="eval-bar" type="checkbox">
+      </label>
     </section>
+
+    <div class="group" role="group" aria-label="Diagnostics" aria-describedby="diagnostics-note">
+      <div class="diagnostic-actions">
+        <button type="button" class="confirm-btn" id="copy-diagnostics">Copy diagnostics</button>
+        <button type="button" class="confirm-btn" id="copy-diagnostics-fen"
+                aria-label="Copy diagnostics with current FEN">Copy with FEN</button>
+      </div>
+      <p class="note" id="diagnostics-note" role="status">Only “Copy with FEN” includes your position.</p>
+    </div>
   </main>
 
   <p class="disclaimer">For analysis and unrated play. Do not use engine help in ranked games.</p>
@@ -119,11 +132,29 @@
   <footer class="foot">
     <span id="version">Kibitz</span>
     <div class="foot-actions">
+      <button type="button" class="foot-btn" id="reset-settings">Reset settings</button>
       <button type="button" class="foot-btn" id="copy-fen" disabled>Copy FEN</button>
       <a id="open-analysis" href="https://lichess.org/analysis" target="_blank" rel="noreferrer">Open analysis</a>
     </div>
   </footer>
 
-  <script src="popup.js"></script>
+  <aside class="board-shortcuts" aria-label="Board shortcuts">
+    <span><kbd>H</kbd> hide</span>
+    <span><kbd>A</kbd> arrows</span>
+    <span><kbd>P</kbd> panel</span>
+    <span><kbd>X</kbd> pause</span>
+    <span><kbd>R</kbd> re-sample</span>
+  </aside>
+
+  <dialog class="confirm-dialog" id="reset-dialog" aria-labelledby="reset-dialog-title" aria-describedby="reset-dialog-desc">
+    <h2 id="reset-dialog-title">Reset settings?</h2>
+    <p class="confirm-copy" id="reset-dialog-desc">This will restore all Kibitz settings to their defaults and move the K button back to its default position.</p>
+    <div class="confirm-actions">
+      <button type="button" class="confirm-btn" id="reset-cancel">Cancel</button>
+      <button type="button" class="confirm-btn danger" id="reset-confirm">Reset</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

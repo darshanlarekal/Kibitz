@@ -13,7 +13,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-173F35?style=flat-square"></a>
   <img alt="Node 18 or newer" src="https://img.shields.io/badge/node-%E2%89%A518-173F35?style=flat-square">
-  <img alt="Chromium and signed Firefox 0.9.0" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.9.0-D9A84E?style=flat-square">
+  <img alt="Chromium and signed Firefox 0.10.0" src="https://img.shields.io/badge/browser-Chromium%20%7C%20Firefox%20signed%200.10.0-D9A84E?style=flat-square">
   <img alt="Stockfish, Maia 1 and Maia 3" src="https://img.shields.io/badge/engines-Stockfish%20%7C%20Maia-173F35?style=flat-square">
   <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-D9A84E?style=flat-square"></a>
 </p>
@@ -58,37 +58,42 @@
 - Numbered green arrows for the top 1 to 5 moves, with matching chips.
 - Win odds and eval score in a draggable panel.
 - Stockfish Lite and Full, Maia 1 (1100 to 1900), and Maia 3 (5M, 23M, 79M).
-- Maia 3 rating, temperature, and Top P controls in the toolbar popup.
+- Maia 3 rating, temperature, and Top P controls in the K panel and toolbar popup.
 - Separate board readers for lichess and chess.com.
 - Everything local: the server listens on `127.0.0.1:4173` and positions are
   sent only to your local engine.
-- Chromium 103+ and Firefox 140+ from the same extension code; the 0.9.0
-  Firefox package is signed.
-- Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `R` re-sample.
+- Chromium 103+ and Firefox 140+ from the same extension code. Mozilla
+  signs the Firefox release for installation across browser restarts.
+- Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `X` pause, `R` re-sample.
 - Low-time Stockfish fallback: depth 8 under 20 seconds, one move under 10.
 
 ---
 
 ## Install a release
 
-Download a release from
-[GitHub Releases](https://github.com/darshanlarekal/Kibitz/releases) and read
-its notes.
+Download the [Kibitz 0.10.0 source archive](https://github.com/darshanlarekal/Kibitz/archive/refs/tags/v0.10.0.zip)
+for the local server. Extract it and follow the [quick start](#quick-start) or
+[manual setup](#manual-setup). The standalone board needs no extension.
 
-1. Set up the server with the [quick start](#quick-start) or
-   [manual setup](#manual-setup).
-2. Chromium: extract `kibitz-chromium-<version>.zip`, open
-   `chrome://extensions`, turn on Developer mode, and load the folder.
-3. Firefox 140+: install the signed `kibitz-firefox-0.9.0.xpi` from the
-   [v0.9.0 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.0)
-   by opening it in Firefox. The 0.9.1 release still ships
-   `kibitz-firefox-0.9.1-preview.zip`; load it through
-   `about:debugging#/runtime/this-firefox` as a temporary add-on until a newer
-   signed build is available.
-4. Open lichess or chess.com and refresh the page.
+For the overlay, install the package for your browser and refresh any open
+Lichess or Chess.com tabs:
 
-Release files are listed in `SHA256SUMS.txt`; verify them with
-`sha256sum -c SHA256SUMS.txt`.
+- **Chromium:** extract [kibitz-chromium-0.10.0.zip](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/kibitz-chromium-0.10.0.zip),
+  open `chrome://extensions`, turn on Developer mode and load the folder.
+- **Firefox 140+:** open the signed [kibitz-firefox-0.10.0.xpi](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/kibitz-firefox-0.10.0.xpi)
+  in Firefox, or choose **Install Add-on From File** in `about:addons`.
+  It stays installed after Firefox restarts.
+
+To verify both browser packages, download [SHA256SUMS.txt](https://github.com/darshanlarekal/Kibitz/releases/download/v0.10.0/SHA256SUMS.txt)
+to the same folder and run `sha256sum -c SHA256SUMS.txt`.
+
+**Firefox for Android 142+:** the server must be reachable at `127.0.0.1:4173`
+on the phone. Installing the extension alone does not connect to a computer
+on your network. For a signed release, save the `.xpi` to the device. Under
+Settings → About Firefox, tap the Firefox logo five times, then go back to
+Settings → Install Extension from File. Select the XPI and tap Add.
+See [Mozilla's Android instructions](https://extensionworkshop.com/documentation/publish/install-self-distributed/#install-addon-from-file-android).
+Local builds are unsigned.
 
 ---
 
@@ -215,25 +220,20 @@ Firefox 140+ local build:
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Choose Load Temporary Add-on and select `dist/firefox/manifest.json`.
 
-The build writes `dist/kibitz-chromium-<version>.zip` and
-`dist/kibitz-firefox-<version>.zip`; the 0.9.1 release publishes the Firefox
-package as `kibitz-firefox-0.9.1-preview.zip`. Temporary Firefox add-ons
-disappear when Firefox restarts. The v0.9.0 release includes the signed
-`kibitz-firefox-0.9.0.xpi` for normal installation; newer releases publish a
-signed XPI after AMO signs them.
+With `zip` installed, the build also writes `dist/kibitz-chromium-<version>.zip`
+and `dist/kibitz-firefox-<version>.zip`. The local Firefox build is unsigned
+and disappears on restart when loaded temporarily. For a persistent install,
+use the signed XPI from the [0.10.0 release](https://github.com/darshanlarekal/Kibitz/releases/tag/v0.10.0).
 
-After changing `overlay.js`, `extension/driver.js`, or the chess.com sources,
-run `npm run build:packages`, press reload on the Kibitz card, and refresh the
-site. For Firefox, reload the temporary add-on.
+After changing an overlay or driver, run `npm run build:ext` and
+`npm run build:packages`. Reload the extension and refresh the site.
 
 The standalone coach board is at http://localhost:4173 after `npm start`.
 
 ### Signing the Firefox build
 
-0.9.1 ships Chromium plus a temporary Firefox preview, so this step is not
-required for this release. 0.9.0 was signed and published as
-`kibitz-firefox-0.9.0.xpi`; newer versions follow the same flow and are
-published after AMO signs them.
+Maintainers sign each Firefox release through Mozilla before publishing.
+Skip this step for local builds.
 
 Create an AMO API key and secret in the
 [Firefox developer hub](https://addons.mozilla.org/developers/addons), then
@@ -245,11 +245,14 @@ export WEB_EXT_API_SECRET="..."
 npm run sign:firefox
 ```
 
-The script builds both packages, submits the Firefox folder to AMO as an
-unlisted add-on, renames the signed file to
-`dist/kibitz-firefox-<version>.xpi`, and refreshes `dist/SHA256SUMS.txt`.
-The API secret is read from the environment and is never written to the
-repository.
+The script builds both packages and submits the Firefox folder to AMO as an
+unlisted add-on. It replaces `dist/kibitz-firefox-<version>.xpi` only after
+successful signing and writes checksums for the Chromium ZIP and signed XPI.
+Run `npm run verify:release -- --signed` and upload the Chromium ZIP, signed
+XPI and `SHA256SUMS.txt` from that same build, replacing any staged ZIP.
+For local unsigned builds only, use `npm run checksums` and
+`npm run verify:release` instead.
+The API secret is read from the environment and never written to the repo.
 
 ---
 
@@ -276,27 +279,51 @@ temperature, or Top P takes effect on the next hint without a restart.
 ## Settings
 
 Open the toolbar popup for every setting, or the `K` button for the in-game
-controls.
+controls. While the panel is visible, it checks the local server every two
+seconds. The line under Engine shows whether the engine is loading, searching
+or ready, and how many searches are waiting. **Selected engine inactive**
+means the server is running a different engine, for example after changing
+the selection while hints are paused.
 
 - Top moves: 1 to 5.
 - Engine: Stockfish Lite or Full, a Maia 1 rating, or a Maia 3 model.
 - Depth: 8 to 18 for Stockfish.
 - Coach: Auto, White, or Black.
 - Opponent hints: off by default.
+- Eval bar: show the panel's win odds along the board edge, with White's share
+  on White's side. Off by default. `A` leaves it visible, `H` hides it.
 - Maia 3 rating: 600 to 2600.
-- Maia 3 Temperature and Top P: toolbar popup only. The K panel shows the
-  rating but not the sampling controls.
+- Maia 3 Temperature and Top P: change either setting in the K panel or
+  toolbar popup. At temperature 0, Maia chooses its best move and disables
+  Top P. Raising the temperature restores your last Top P setting.
 - Copy FEN and Open analysis: K panel and toolbar popup.
+- Copy line: in the extension's K panel, copy the first hint and its
+  continuation in algebraic notation, with the position score when available.
+  For example: `Nf3 Nc6 Bb5 (+0.3)`. Maia may return just one move. The
+  button is unavailable when there is no current hint for the coached side.
+- Hints (Active / Paused): K panel toggle to pause or resume hint requests.
+
+On touchscreens and narrow boards, tap `K` to open or close the panel.
+Tap **Active** to pause hints or **Hide arrows** to keep the odds without
+the arrows. With Maia 3 temperature above zero, tap **Re-sample** for
+another suggestion. Scroll inside the panel for the remaining controls.
 
 Keyboard shortcuts:
 
 - `H` hides or shows the whole overlay.
 - `A` toggles the arrows while leaving the K button and panel.
-- `P` opens or closes the K panel.
+- `P` opens or closes the K panel. Focus moves to the Hints button.
+- `Escape` inside the panel closes it and returns focus to `K`.
+- `X` pauses or resumes hint requests (clears existing arrows and stops new requests until resumed).
 - `R` re-samples Maia 3 when temperature is above 0.
 
-Shortcuts are ignored while typing in an input, textarea, select, or
-contenteditable element, and when a modifier key is held.
+Letter shortcuts are ignored while typing in an input, textarea, select,
+or contenteditable element, and when a modifier key is held.
+
+Screen readers announce the recommended move and evaluation without moving
+focus. You also hear errors such as “engine timed out”. Opponent moves are
+announced only when Opponent hints is on. Hiding the arrows silences the
+announcements.
 
 Low-time behavior:
 
@@ -341,9 +368,11 @@ npm run setup:maia
 
 or choose option `2` in the setup menu.
 
-This downloads OpenBLAS into `engines/deps`, clones and builds lc0 in
-`engines/lc0`, and fetches the nine networks into `engines/maia`. The
-`engines/` folder is gitignored and reproducible.
+This downloads the pinned Arch OpenBLAS package into `engines/deps`, builds
+lc0 v0.32.1 in `engines/lc0`, and fetches the nine networks into
+`engines/maia`. Setup checks the package before extraction, checks the lc0
+revision before building, and verifies the SHA-256 of each compressed network
+before installing it.
 
 Maia 1 runs at one node, which is its intended operating point. Results are
 deterministic and human-like. Its eval scores are not a Stockfish search.
@@ -363,7 +392,10 @@ or choose option `3` in the setup menu.
 
 This creates a Python 3.12 venv in `engines/maia3-venv`, installs CPU
 PyTorch and the `maia3` package, and caches the 5M, 23M, and 79M checkpoints
-in `engines/maia3-hf`.
+in `engines/maia3-hf`. Setup pins the maia3 Git commit and each model
+revision, then checks the checkpoint SHA-256 values. The server opens those
+local snapshots directly. It does not fetch a newer model when you switch
+engines.
 
 The 5M model is the fastest on CPU. The 79M model is the most accurate. A
 model load takes about two seconds on this machine; hints are usually under
@@ -383,23 +415,17 @@ Temperature and Top P only apply to Maia 3.
 - Top P keeps the smallest set of moves whose probabilities add up to P,
   renormalizes, and samples from that set. `1.0` keeps all moves. Lower
   values cut the unlikely tail. It only matters when temperature is above 0.
-- When sampling, the sampled move becomes the primary arrow. The remaining
-  arrows are the top policy alternatives. If the sample fell outside the
-  MultiPV list, it is added with a `·` score.
+- The sample becomes the primary arrow; the others are the top policy
+  alternatives. A sample outside the ranked list has a `·` score. Win odds
+  still use the position evaluation, not the sampled arrow.
 
 ---
 
 ## chess.com
 
-chess.com uses a separate content script built from
-`extension/chesscom-overlay.js` and `extension/chesscom-driver.js`. The
-lichess code stays untouched.
-
-The adapter reads:
-
-- Piece classes such as `wp` and `bk`, plus `square-54` coordinates.
-- The chess.com move list for the side to move and completed moves.
-- Last-move highlights for en passant.
+Chess.com and lichess use separate board readers and share the request
+lifecycle. Chess.com reads piece and square classes, last-move highlights,
+and the move list when it is available.
 
 Kibitz coaches one side at a time. With Opponent hints off, only your side
 gets arrows on live games, analysis, and review. Bot games work. Board and
@@ -414,12 +440,10 @@ network rules do not block the board reader.
 
 ## Live games vs analysis
 
-On lichess, the side to move in a live game comes from the running clock. On
-chess.com, it comes from the move list. Analysis pages and finished-game
-review have no running clock, so Auto takes the coached side from the board
-orientation. On lichess, win odds update for both sides; Opponent hints only
-controls whether the opponent's arrows and chips are drawn. Turn it on to see
-arrows for both sides.
+Lichess uses the running clock on live boards. On analysis and review boards,
+and on Chess.com, the board reader uses the position and move information
+instead. Both sites update win odds on either turn. Opponent hints only
+controls whether the opponent's arrows and chips are drawn.
 
 On lichess, Auto coaches the side at the bottom of the board and the K panel
 shows the detected color next to Auto. Flipping the board switches Auto, so
@@ -430,6 +454,10 @@ orientation. The Coach setting always wins.
 Kibitz targets standard chess. Chess960, Horde, Crazyhouse, and other variants
 are not supported; an unsupported position shows a short error chip instead of
 hints.
+
+Kibitz uses castling rights from the shown FEN or replays moves when they
+match the shown board. If neither source proves castling rights, the fallback
+does not suggest castling.
 
 ---
 
@@ -450,11 +478,23 @@ hints.
 - Hint responses are cached by the browser and the server.
 
 The server binds `127.0.0.1` only. Model downloads during setup come from
-GitHub and Hugging Face; game positions never leave the machine.
+GitHub and Hugging Face. Engine analysis runs locally. See [Privacy](#privacy)
+for what happens when you open a position on lichess.org.
 
 ---
 
 ## Troubleshooting
+
+To report a problem, open the toolbar popup on the affected tab and choose
+**Copy diagnostics**. Paste the JSON into the bug report after reviewing it.
+It includes versions, site access, available engines, queue and search state,
+and the last hint request status. A `null` value means the information wasn't
+available. `search-timeout` means a search hit the server's time limit and
+the engine hasn't completed another search since.
+
+The default report excludes positions, moves and page URLs. **Copy with FEN**
+adds the current position for cases you can share. Neither button uploads
+the report.
 
 No arrows:
 
@@ -528,17 +568,23 @@ GET /api/hint?moves=e4,e5,Nf3&depth=12&multipv=3&elo=1500&temperature=0&topP=1
 `maia3-5m`, `maia3-23m`, or `maia3-79m`. The engine choice is global and
 persists until another switch. Hints use the active engine; the `engine` query
 parameter on `/api/hint` is no longer used. Hints accept `elo` for Maia 3 and
-`temperature` and `topP` for Maia 3. `/api/health` reports the active engine
-and readiness. `/api/engines` lists every engine and whether its files are
-installed.
+`temperature` and `topP` for Maia 3. `/api/health` identifies the Kibitz
+server and reports the active engine and readiness. `/api/engines` lists
+every engine and whether its files are installed.
 
 `/api/engine` and `/api/hint` require an `x-kibitz-client` header and are
 limited to the lichess, chess.com, and extension origins. `/api/health` and
 `/api/engines` are read-only. For manual requests, add
 `-H "x-kibitz-client: local"` to curl.
 
-The response includes the FEN, side to move, the best line, ranked lines with
-SAN, UCI, eval, and the engine id.
+Send `fen` for a known position, or `moves` for SAN history from the standard
+start. The site adapters send `boardFen` with move history when they can
+read the layout and turn but cannot verify all of the FEN fields locally.
+Only a replay that reaches the shown position can supply the missing rights.
+
+The response includes the FEN, turn, engine id, best move, ranked lines, and
+a separate position `eval`. Terminal positions have a `terminal` reason
+instead of engine lines.
 
 ---
 
@@ -547,6 +593,23 @@ SAN, UCI, eval, and the engine id.
 Open http://localhost:4173 after `npm start` for a local board with best-move
 arrows, move verdicts (Best, Good, Inaccuracy, Mistake, Blunder), an eval
 rail, and notation. It is separate from the browser extension.
+
+Drag a piece or type a move in the **Move** field and press Enter. Use
+algebraic notation (`Nf3`, `O-O`, `a8=Q`) or the starting and ending squares
+(`g1f3`, `e1g1`, `a7a8q`). Screen readers can read the turn and each piece's
+square from the board image.
+
+Choose a move in **Moves** to revisit the position and its verdict. Use
+**Undo** and **Redo** to step back and forward. With a move focused, use
+Left and Right to step through the list, or Home and End to jump to the
+first and last moves. Replaying the same move keeps the rest of the line.
+Playing a different move replaces everything after that position.
+
+After playing a move, choose **Save PGN** beside **Moves** to download
+`kibitz-study.pgn`. The file includes the starting position, moves through
+the selected position, result, and any verdicts and alternatives the coach
+has finished calculating. Wait for the last verdict if you want it in the
+file. Saving doesn't send the game anywhere.
 
 ---
 
@@ -563,8 +626,10 @@ and it also supports chess.com.
 - `server.js` - static server and hint API; launches Stockfish, lc0, and the
   Maia 3 Python engine on demand.
 - `overlay.js` - lichess overlay: position reading, arrows, settings.
-- `extension/driver.js` - lichess board watcher and hint requests.
-- `extension/content.js` - generated from `overlay.js` and `driver.js`.
+- `extension/driver.js` - lichess board and clock observations.
+- `extension/hint-driver.js` - request, cancellation, caching, and repaint
+  lifecycle shared by both adapters.
+- `extension/content.js` - generated lichess content script.
 - `extension/chesscom-overlay.js` - chess.com overlay and position reader.
 - `extension/chesscom-driver.js` - chess.com board watcher.
 - `extension/chesscom-content.js` - generated chess.com content script.
@@ -572,12 +637,13 @@ and it also supports chess.com.
 - `extension/manifest.json` - shared MV3 manifest; the Firefox build changes
   the background declaration and adds the Gecko settings.
 - `extension/popup.html`, `popup.css`, `popup.js` - toolbar popup.
+- `extension/diagnostics.js` - fields included in copied diagnostic reports.
 - `extension/icons/` - toolbar and store icons.
 - `scripts/build-extension.mjs` - builds both content scripts.
 - `scripts/build-chromium.mjs` - builds the Chromium folder and zip.
 - `scripts/build-firefox.mjs` - builds the Firefox folder and AMO zip.
 - `scripts/package-utils.mjs` - shared browser package staging.
-- `scripts/checksums.mjs` - writes `dist/SHA256SUMS.txt`.
+- `scripts/checksums.mjs` - writes or verifies the published asset checksums.
 - `scripts/sign-firefox.sh` - signs the Firefox build through AMO.
 - `.github/workflows/ci.yml` - tests, packages, lints, and uploads artifacts.
 - `scripts/setup.sh` - interactive installer and doctor.
@@ -604,45 +670,48 @@ and it also supports chess.com.
 After changing the overlay or a driver:
 
 ```
+npm run build:ext
 npm run build:packages
 ```
 
 That writes the generated content scripts and both browser packages. Reload
 the extension and refresh the site.
 
-The setup scripts are idempotent. The doctor changes nothing and is safe to
-run at any time:
+The doctor reports installed engine revisions and checks cached models
+against [the engine pins](scripts/engine-pins.js) without downloading files:
 
 ```
 ./scripts/setup.sh --verify
 ```
 
+If a revision or checksum differs, setup stops rather than silently replacing
+your files. Check the reported path first. Move a modified installation aside
+before reinstalling it, or use the setup menu's repair option if you no longer
+need it. These pins cover the engine sources, OpenBLAS and model weights,
+not the system compiler, PyTorch or all transitive Python packages.
+
 ---
 
 ## Roadmap
 
-- `0.10.0`: optional LLM coaching with memory and study guides.
-- Signed Firefox XPI: 0.9.0 is published; sign each newer release after AMO
-  review.
-- Later: move verdicts, threat hints, and one-line move reasons.
-
-LLM coaching is not part of 0.9.1. It will be opt-in and will not run during
-a live game.
+Planned features include threat hints, one-line move explanations and optional
+LLM coaching with memory and study guides. LLM coaching is not available yet.
+It will be opt-in and will not run during a live game.
 
 ---
 
 ## Privacy
 
-Kibitz has no accounts, telemetry, analytics, or remote Kibitz service. Board
-positions are sent only to the local server at `127.0.0.1:4173` and are
-processed by engines on the same machine. Settings stay in browser storage.
+Kibitz has no accounts, telemetry, analytics, or remote Kibitz service. The
+extension sends positions to the local server on port `4173` for analysis.
+If you choose **Open analysis**, the position goes to lichess.org in the
+URL. Settings stay in browser storage.
 Read [PRIVACY.md](PRIVACY.md) for the full policy.
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the release history and
-[the 0.9.1 release notes](docs/releases/0.9.1.md) for install and known
-limitations.
+See [the 0.10.0 release notes](docs/releases/0.10.0.md) for downloads and
+installation instructions, or [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ---
 
@@ -670,6 +739,8 @@ Before opening a pull request:
 
 ```
 ./scripts/setup.sh --verify
+npm run build:ext
+npm test
 npm run build:packages
 ```
 

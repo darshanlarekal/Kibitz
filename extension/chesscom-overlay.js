@@ -5,11 +5,11 @@
   const NS = "http://www.w3.org/2000/svg";
   const CONFIG_KEY = "kibitz.overlay.config";
   const CONFIG_STORAGE_KEY = "kibitz.config";
-  const BUILD = "0.9.1";
+  const BUILD = "0.10.0";
 
   globalThis.__kibitzOverlay?.destroy();
 
-  const defaults = { multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1 };
+  const defaults = { multiPv: 3, showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
   let config = { ...defaults };
   let storageListener = null;
   let uiHidden = false;
@@ -121,7 +121,14 @@
   let lastBoardMutation = 0;
   let lastRoute = location.pathname;
   let upkeepTimer = null;
-  const boardFenCache = { revision: -1, fen: null, transient: false };
+  const boardFenCache = { revision: -1, board: null, position: null };
+
+  function unsupportedVariant(board) {
+    if (/^\/variants(?:\/|$)/.test(location.pathname)) return true;
+    const variant = board?.closest("[data-variant]")?.dataset.variant
+      || new URLSearchParams(location.search).get("variant");
+    return Boolean(variant && !/^(?:standard|chess|classic|fromPosition)$/i.test(variant));
+  }
 
   function findBoard() {
     if (boardEl?.isConnected) return boardEl;
@@ -144,7 +151,7 @@
   function boardMutation(record) {
     const target = record.target;
     const element = target.nodeType === 1 ? target : target.parentElement;
-    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel")) return false;
+    if (element?.closest?.(".kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement, .kibitz-eval-bar")) return false;
     if (element?.closest?.("wc-chess-board, chess-board, .play-controller-moveList, .move-list")) return true;
     if (element === document.body) return true;
     for (const node of record.addedNodes || []) {
@@ -197,20 +204,14 @@
     return turn === myColor(board) || Boolean(config.showOpponent);
   }
 
-  function parseClockSeconds(text) {
-    const parts = String(text || "").trim().split(":").map((part) => Number(part));
-    if (!parts.length || parts.some((part) => !Number.isFinite(part))) return null;
-    if (parts.length === 1) return parts[0];
-    if (parts.length === 2) return parts[0] * 60 + parts[1];
-    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    return null;
-  }
-
   function clockSeconds(turn) {
+    if (/\/(?:analysis|review)(?:\/|$)/.test(location.pathname)) return null;
     const color = turn === "w" ? "white" : "black";
     const clock = document.querySelector(`.clock-component.clock-${color}`);
     if (!clock?.classList.contains("clock-player-turn")) return null;
-    return parseClockSeconds(clock.querySelector(".clock-time-monospace")?.textContent || clock.textContent);
+    const text = (clock.querySelector(".clock-time-monospace") ?? clock).textContent.trim();
+    if (!/^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(text)) return null;
+    return text.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
   }
 
   function clockLabel(seconds) {
@@ -251,6 +252,7 @@
     svg.setAttribute("class", "kibitz-overlay");
     svg.setAttribute("viewBox", "0 0 8 8");
     svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
     svg.style.cssText =
       "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:10;overflow:visible";
     container.appendChild(svg);
@@ -388,6 +390,8 @@
   function hideOdds() {
     const box = document.querySelector(".kibitz-panel .kibitz-odds");
     if (box) box.hidden = true;
+    const bar = document.querySelector(".kibitz-eval-bar");
+    if (bar) bar.hidden = true;
   }
 
   function clearSvg() {
@@ -398,46 +402,7 @@
     while (svg.firstChild) svg.removeChild(svg.firstChild);
   }
 
-  const STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
-
-  function placementOf(board) {
-    const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
-    for (const el of board.querySelectorAll(".piece")) {
-      const cls = el.getAttribute("class") || "";
-      const token = cls.split(/\s+/).find((part) => /^[wb][pnbrqk]$/.test(part));
-      const square = /square-(\d)(\d)/.exec(cls);
-      if (!token || !square) continue;
-      const file = Number(square[1]) - 1;
-      const rank = Number(square[2]) - 1;
-      if (file < 0 || file > 7 || rank < 0 || rank > 7) continue;
-      grid[rank][file] = token[0] === "w" ? token[1].toUpperCase() : token[1];
-    }
-    let placement = "";
-    for (let rank = 7; rank >= 0; rank--) {
-      let empty = 0;
-      for (let file = 0; file < 8; file++) {
-        const piece = grid[rank][file];
-        if (piece) {
-          if (empty) {
-            placement += empty;
-            empty = 0;
-          }
-          placement += piece;
-        } else {
-          empty++;
-        }
-      }
-      if (empty) placement += empty;
-      if (rank) placement += "/";
-    }
-    return placement;
-  }
-
-  function isStandardStart(board) {
-    return Boolean(board) && placementOf(board) === STANDARD_START;
-  }
-
-  function readFenInput(board) {
+  function readFenInput() {
     let fen = null;
     try {
       fen = new URL(location.href).searchParams.get("fen");
@@ -446,26 +411,20 @@
     }
     if (!fen) return null;
     fen = fen.replace(/_/g, " ").replace(/\s+/g, " ").trim();
-    if (!/^[rnbqkpRNBQKP1-8/]+ [wb] [KQkqA-Ha-h-]+ [a-h1-8-]+ \d+ \d+$/.test(fen)) return null;
-    const placement = board ? placementOf(board) : "";
-    if (placement && placement !== fen.split(" ")[0]) return null;
+    if (!/^[rnbqkpRNBQKP1-8/]+ [wb] [KQkq-]+ (?:[a-h][36]|-) \d+ \d+$/.test(fen)) return null;
     return fen;
   }
 
-  function readMoves(board) {
+  function readMoves(atStart = false) {
     const nodes = [
       ...document.querySelectorAll(".play-controller-moveList .node.main-line-ply, .move-list .node.main-line-ply"),
     ];
     if (!nodes.length) return [];
     const selected = document.querySelector(
-      ".play-controller-moveList .node .selected, .move-list .node .selected"
+      ".play-controller-moveList .node.selected, .play-controller-moveList .node .selected, .move-list .node.selected, .move-list .node .selected"
     );
     const selectedNode = selected?.closest?.(".node");
-    if (!selectedNode && !board?.querySelector(".highlight") && isStandardStart(board)) {
-      // A review at move 0 has no selected node but the whole move list is
-      // still rendered. Do not treat that as the final position.
-      return [];
-    }
+    if (!selectedNode && atStart) return [];
     const upto =
       selectedNode && nodes.includes(selectedNode) ? nodes.indexOf(selectedNode) + 1 : nodes.length;
     return nodes
@@ -474,21 +433,7 @@
       .filter(Boolean);
   }
 
-  const TYPE_LETTER = { pawn: "p", knight: "n", bishop: "b", rook: "r", queen: "q", king: "k" };
-
-  // Last board layout accepted from the DOM, so drags and animations do not
-  // get analyzed as if they were positions.
-  const stablePosition = { board: null, lastMove: null, fen: null };
-  let transientRead = false;
-
-  function resetPositionState(board) {
-    stablePosition.board = board;
-    stablePosition.lastMove = null;
-    stablePosition.fen = null;
-    boardFenCache.revision = -1;
-    boardFenCache.fen = null;
-    lastRoute = location.pathname;
-  }
+  const STANDARD_START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 
   function plausibleLayout(grid) {
     let whiteKings = 0;
@@ -505,24 +450,9 @@
     return whiteKings === 1 && blackKings === 1;
   }
 
-  // Game pages hide their move list behind obfuscated tags, so rebuild the
-  // position from the board itself: pieces for the layout, last-move squares
-  // for the side to move and en passant, home squares for castling.
-  function readBoardFen(board) {
-    const pieces = [...board.querySelectorAll(".piece")];
+  function readBoardPosition(board, startPlacement) {
+    const pieces = board.querySelectorAll(".piece");
     if (!pieces.length) return null;
-
-    // Chess.com marks the dragged piece. Never read while it is in the air.
-    if (board.querySelector(".piece.dragging")) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
-
-    // Moves animate the pieces. Wait for the board to be quiet before reading.
-    if (lastBoardMutation && Date.now() - lastBoardMutation < 260) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
 
     const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
     for (const el of pieces) {
@@ -535,6 +465,8 @@
       if (file < 0 || file > 7 || rank < 0 || rank > 7) continue;
       grid[rank][file] = token[0] === "w" ? token[1].toUpperCase() : token[1];
     }
+
+    if (!plausibleLayout(grid)) return null;
 
     let placement = "";
     for (let rank = 7; rank >= 0; rank--) {
@@ -555,8 +487,6 @@
       if (rank) placement += "/";
     }
 
-    const moves = readMoves(board);
-    let turn = moves.length ? (moves.length % 2 === 0 ? "w" : "b") : "w";
     const lastSquares = [...board.querySelectorAll(".highlight")]
       .map((el) => {
         const match = /square-(\d)(\d)/.exec(el.getAttribute("class") || "");
@@ -566,9 +496,11 @@
       .filter(Boolean)
       .filter((square) => square.file >= 0 && square.file < 8 && square.rank >= 0 && square.rank < 8);
 
-    // If the move list is not readable, fall back to the last-move highlight
-    // to work out the side to move.
-    if (!moves.length && lastSquares.length) {
+    const moves = readMoves(placement === startPlacement && !lastSquares.length);
+    // Prefer the last-move highlight for the side to move. Chess.com's move
+    // list markup changes and a partial list must not decide the turn.
+    let turn = "w";
+    if (lastSquares.length) {
       const occupied = lastSquares.filter((square) => grid[square.rank][square.file]);
       const destination =
         occupied.find((square) => grid[square.rank][square.file].toLowerCase() === "k") ||
@@ -576,6 +508,8 @@
         null;
       const mover = destination ? grid[destination.rank][destination.file] : null;
       if (mover) turn = mover === mover.toUpperCase() ? "b" : "w";
+    } else if (moves.length) {
+      turn = moves.length % 2 === 0 ? "w" : "b";
     }
 
     let enPassant = "-";
@@ -594,66 +528,39 @@
       }
     }
 
-    let castling = "";
-    if (grid[0][4] === "K") {
-      if (grid[0][7] === "R") castling += "K";
-      if (grid[0][0] === "R") castling += "Q";
-    }
-    if (grid[7][4] === "k") {
-      if (grid[7][7] === "r") castling += "k";
-      if (grid[7][0] === "r") castling += "q";
-    }
-
-    const fen = `${placement} ${turn} ${castling || "-"} ${enPassant} 0 1`;
-    // Keyed on the completed moves and highlighted squares, not the piece
-    // layout, so a drag cannot be mistaken for a new move.
-    const lastMoveKey = `${moves.length}|${placement}|${lastSquares
-      .map((square) => `${square.file},${square.rank}`)
-      .sort()
-      .join("|")}`;
-
-    if (stablePosition.fen && lastMoveKey === stablePosition.lastMove) {
-      transientRead = fen !== stablePosition.fen;
-      return stablePosition.fen;
-    }
-    if (!plausibleLayout(grid)) {
-      transientRead = true;
-      return stablePosition.fen ?? null;
-    }
-
-    transientRead = false;
-    stablePosition.lastMove = lastMoveKey;
-    stablePosition.fen = fen;
-    return fen;
+    return {
+      boardFen: `${placement} ${turn} - ${enPassant} 0 1`,
+      moves,
+      advanced: lastSquares.length > 0 || moves.length > 0,
+    };
   }
 
   function position() {
     const board = findBoard();
+    if (unsupportedVariant(board)) return { unsupported: true };
+    if (board && (board.querySelector(".piece.dragging") || Date.now() - lastBoardMutation < 260)) {
+      return { transient: true };
+    }
+    const initialFen = readFenInput();
+    const startPlacement = initialFen ? initialFen.split(" ", 1)[0] : STANDARD_START;
     const route = location.pathname;
-    if (route !== lastRoute || (board && stablePosition.board !== board)) {
-      // New game, new analysis route, or a rebuilt board: never carry the
-      // previous position over.
-      resetPositionState(board);
+    if (route !== lastRoute || boardFenCache.board !== board) {
+      lastRoute = route;
+      boardFenCache.board = board;
+      boardFenCache.revision = -1;
+      boardFenCache.position = null;
     }
-    const urlFen = readFenInput(board);
-    if (urlFen) return { fen: urlFen };
-    const moves = readMoves(board);
-    if (moves.length) return { moves };
-    if (board) {
-      if (boardFenCache.revision !== boardRevision) {
-        const fresh = readBoardFen(board);
-        boardFenCache.fen = fresh;
-        boardFenCache.transient = transientRead;
-        // Never cache a miss or a mid-drag/mid-animation fallback: nothing
-        // will invalidate it afterwards, so it would hide the real position
-        // until the next move or a reload.
-        boardFenCache.revision = fresh && !transientRead ? boardRevision : -1;
-      }
-      if (boardFenCache.fen) {
-        return boardFenCache.transient ? { fen: boardFenCache.fen, transient: true } : { fen: boardFenCache.fen };
-      }
+    if (board && boardFenCache.revision !== boardRevision) {
+      boardFenCache.position = readBoardPosition(board, startPlacement);
+      if (boardFenCache.position) boardFenCache.revision = boardRevision;
     }
-    return null;
+    const observed = boardFenCache.position;
+    if (initialFen && !observed?.advanced && (!observed || observed.boardFen.startsWith(`${startPlacement} `))) {
+      return { fen: initialFen };
+    }
+    if (observed) return observed;
+    const moves = readMoves();
+    return moves.length ? { moves } : null;
   }
 
   function draw(data) {
@@ -672,16 +579,12 @@
       return true;
     }
 
-    // Only coach the side the player controls, unless this is analysis or
-    // opponent hints are on.
+    // Draw the win odds first; the arrows stay gated to the coached side.
     const turn = data.turn;
-    if (turn && !coachable(board, turn)) {
-      hideOdds();
-      return true;
-    }
-    updateOdds(data);
-
     const black = isFlipped(board);
+    updateOdds(data, black);
+    if (turn && !coachable(board, turn)) return true;
+
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
       (line) => line?.uci
     );
@@ -717,6 +620,7 @@
   }
 
   const STYLE_ID = "kibitz-overlay-style";
+  let panelResize;
 
   function ensureStyle() {
     if (document.getElementById(STYLE_ID)) return;
@@ -730,8 +634,13 @@
       .kibitz-toggle.dragging { cursor:grabbing; opacity:1; }
       .kibitz-panel { position:absolute; top:40px; right:8px; z-index:12; width:208px; padding:12px; border-radius:10px;
         border:1px solid #463d2e; background:rgba(20,17,12,.96); display:flex; flex-direction:column; gap:10px;
+        max-height:calc(min(var(--kibitz-room, 100%), 100% - 48px) - 26px);
+        overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; color-scheme:dark;
         box-shadow:0 6px 20px rgba(0,0,0,.35); }
       .kibitz-panel[hidden] { display:none; }
+      .kibitz-panel > * { flex:none; }
+      .kibitz-panel :focus-visible { outline:2px solid #d9a84e; outline-offset:2px; }
+      .kibitz-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
       .kibitz-row { display:flex; align-items:center; justify-content:space-between; gap:10px;
         font:500 12px/1.3 "Instrument Sans", system-ui, sans-serif; color:#f1e8d5; }
       .kibitz-row[hidden] { display:none; }
@@ -741,10 +650,16 @@
       .kibitz-seg button.on { background:#d9a84e; border-color:#d9a84e; color:#14110c; }
       .kibitz-panel select { background:#14110c; color:#f1e8d5; border:1px solid #463d2e; border-radius:4px;
         font:500 11px system-ui; padding:2px 4px; }
+      .kibitz-panel select:disabled { opacity:.45; cursor:not-allowed; }
       .kibitz-panel input { accent-color:#d9a84e; margin:0; }
       .kibitz-odds { display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:8px;
         background:rgba(217,168,78,.08); border:1px solid #463d2e; }
       .kibitz-odds[hidden] { display:none; }
+      .kibitz-eval-bar { position:absolute; right:0; top:5%; bottom:5%; width:clamp(4px, .9%, 6px);
+        z-index:9; pointer-events:none; overflow:hidden; border-radius:3px; background:#211e19;
+        box-shadow:0 0 0 1px #463d2e; display:flex; }
+      .kibitz-eval-bar[hidden] { display:none; }
+      .kibitz-eval-bar span { width:100%; background:#f1e8d5; }
       .kibitz-odds-head { display:flex; justify-content:space-between; align-items:baseline;
         font:600 10px/1 system-ui, sans-serif; color:#a89c86; text-transform:uppercase; letter-spacing:.07em; }
       .kibitz-odds-score { color:#d9a84e; font-size:12px; letter-spacing:0; }
@@ -754,26 +669,53 @@
       .kibitz-odds-legend { display:flex; justify-content:space-between; font:500 11px/1 system-ui, sans-serif; color:#a89c86; }
       .kibitz-odds-legend b { color:#f1e8d5; font-weight:600; }
       .kibitz-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+      .kibitz-actions #kibitz-copy-line + a { grid-column:1 / -1; }
+      .kibitz-actions .kibitz-btn:focus-visible { outline:2px solid #d9a84e; outline-offset:1px; }
       .kibitz-btn { display:inline-flex; align-items:center; justify-content:center; padding:5px 6px; border-radius:5px;
         border:1px solid #463d2e; background:#1b1710; color:#f1e8d5; font:500 11px/1.2 system-ui, sans-serif;
         text-decoration:none; cursor:pointer; }
       .kibitz-btn:hover { border-color:#d9a84e; color:#d9a84e; }
       .kibitz-btn:disabled { opacity:.45; cursor:not-allowed; }
+      .kibitz-pause-btn { min-width:64px; }
+      .kibitz-pause-btn.paused { border-color:#d9a84e; background:rgba(217,168,78,.16); color:#d9a84e; }
       .kibitz-build { font:500 10px/1.2 system-ui, sans-serif; color:#a89c86; text-align:right; letter-spacing:.02em; }
       .kibitz-clock-note { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#d9a84e; }
       .kibitz-clock-note[hidden] { display:none; }
+      .kibitz-engine-status { margin:0; font:500 11px/1.3 system-ui, sans-serif; color:#d9a84e; }
+      .kibitz-engine-status:empty { display:none; }
+      .kibitz-engine-status[data-kibitz-engine-state="ready"] { color:#b9ad98; }
       .kibitz-keys { font:500 9px/1.3 system-ui, sans-serif; color:#8a806d; letter-spacing:.01em; }
+      .kibitz-ui-hidden > .kibitz-announcement,
+      .kibitz-arrows-hidden > .kibitz-announcement,
+      .kibitz-ui-hidden > .kibitz-eval-bar,
       .kibitz-ui-hidden > .kibitz-toggle,
       .kibitz-ui-hidden > .kibitz-panel,
       .kibitz-ui-hidden > svg.kibitz-overlay,
       .kibitz-arrows-hidden > svg.kibitz-overlay { display:none !important; }
+      .kibitz-touch-actions { display:none; }
+      .kibitz-toggle.kibitz-compact { width:44px; height:44px; font-size:15px; opacity:.9; }
+      .kibitz-panel.kibitz-compact { box-sizing:border-box; width:min(352px, 100% - 16px); padding:10px; gap:6px;
+        max-height:min(var(--kibitz-room), 100vh - 72px); overflow-y:auto; overscroll-behavior:contain; color-scheme:dark; }
+      .kibitz-compact > * { flex-shrink:0; }
+      .kibitz-compact .kibitz-row { flex-wrap:wrap; gap:4px; font-size:13px; }
+      .kibitz-compact .kibitz-row label { flex:1; display:flex; align-items:center; min-height:44px; }
+      .kibitz-compact :is(select, .kibitz-btn, .kibitz-seg button) { min-height:44px; font-size:13px; }
+      .kibitz-compact .kibitz-seg button { width:44px; }
+      .kibitz-compact input[type=checkbox] { width:24px; height:24px; }
+      .kibitz-compact .kibitz-touch-actions { display:flex; gap:6px; }
+      .kibitz-touch-actions button { flex:1; }
+      .kibitz-touch-actions button[hidden], .kibitz-compact .kibitz-keys { display:none; }
     `;
     document.head.appendChild(style);
   }
 
   function positionPanel(container, button, panel) {
+    if (panel.hidden) return;
     const cw = container.getBoundingClientRect();
     const bw = button.getBoundingClientRect();
+    // Reserve the edge inset and the gap on the roomier side of the draggable K.
+    const room = Math.max(cw.bottom - bw.bottom, bw.top - cw.top) - 14;
+    panel.style.setProperty("--kibitz-room", `${Math.max(0, Math.floor(room))}px`);
     const panelWidth = panel.offsetWidth || 208;
     const panelHeight = panel.offsetHeight || 260;
     let left = bw.left - cw.left;
@@ -797,6 +739,10 @@
       button.style.left = `${Math.round(config.uiPos.fx * Math.max(0, cw.width - size))}px`;
       button.style.top = `${Math.round(config.uiPos.fy * Math.max(0, cw.height - size))}px`;
       button.style.right = "auto";
+    } else {
+      button.style.left = "";
+      button.style.top = "";
+      button.style.right = "";
     }
     positionPanel(container, button, panel);
   }
@@ -814,24 +760,43 @@
     if (!button || !panel) return;
     panel.hidden = !panel.hidden;
     button.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) panel.scrollTop = 0;
     syncPanel();
     applyUiPosition(container);
+    const focus = panel.hidden ? button : panel.querySelector("#kibitz-pause");
+    focus.focus({ preventScroll: true });
   }
 
   function toggleUiHidden() {
     uiHidden = !uiHidden;
     applyUiState(findBoard()?.parentElement);
+    globalThis.__kibitzDriver?.syncStatus();
   }
 
   function toggleArrows() {
     arrowsHidden = !arrowsHidden;
     applyUiState(findBoard()?.parentElement);
+    const button = document.querySelector("#kibitz-arrows");
+    if (button) button.textContent = arrowsHidden ? "Show arrows" : "Hide arrows";
+  }
+
+  function canResample() {
+    return String(config.engine || "").startsWith("maia3-") && Number(config.maia3Temp) > 0;
+  }
+
+  function resample() {
+    globalThis.__kibitzDriver?.refresh?.({ resample: true });
+  }
+
+  function togglePaused() {
+    applyConfig({ paused: !config.paused });
   }
 
   function isTypingTarget(node) {
     return (
       node instanceof Element &&
-      Boolean(node.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']"))
+      (Boolean(node.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) ||
+        Boolean(node.isContentEditable))
     );
   }
 
@@ -839,9 +804,15 @@
     if (event.defaultPrevented || event.repeat || event.isComposing) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const active = document.activeElement;
-    if (isTypingTarget(event.target) || isTypingTarget(active)) return;
-    if (active?.closest?.("dialog[open], [role='dialog']")) return;
+    const dialog = active?.closest?.("dialog[open], [role='dialog']");
+    if (dialog && !dialog.classList.contains("kibitz-panel")) return;
     const key = String(event.key || "").toLowerCase();
+    if (dialog && key === "escape") {
+      event.preventDefault();
+      togglePanel(dialog.parentElement);
+      return;
+    }
+    if (isTypingTarget(event.target) || isTypingTarget(active)) return;
     if (key === "h") {
       event.preventDefault();
       toggleUiHidden();
@@ -851,11 +822,12 @@
     } else if (key === "p") {
       event.preventDefault();
       togglePanel();
-    } else if (key === "r") {
-      if (String(config.engine || "").startsWith("maia3") && (Number(config.maia3Temp) || 0) > 0) {
-        event.preventDefault();
-        globalThis.__kibitzDriver?.refresh?.();
-      }
+    } else if (key === "x") {
+      event.preventDefault();
+      togglePaused();
+    } else if (key === "r" && canResample()) {
+      event.preventDefault();
+      resample();
     }
   }
 
@@ -934,20 +906,23 @@
     return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
   }
 
-  function updateOdds(data) {
+  function updateOdds(data, black) {
     const box = document.querySelector(".kibitz-panel .kibitz-odds");
     if (!box) return;
-    const line = data && !data.error && !data.cancelled ? data.lines?.[0] || data.best : null;
+    const line = data?.eval;
     const white = line ? winChance(line.whitePovCp ?? null, line.whitePovMate ?? null) : null;
-    if (white === null) {
-      box.hidden = true;
-      return;
-    }
+    if (white === null) return hideOdds();
+    const share = `${white.toFixed(1)}%`;
     box.hidden = false;
     box.querySelector(".kibitz-odds-white").textContent = `${Math.round(white)}%`;
     box.querySelector(".kibitz-odds-black").textContent = `${Math.round(100 - white)}%`;
-    box.querySelector(".kibitz-odds-bar span").style.width = `${white.toFixed(1)}%`;
+    box.querySelector(".kibitz-odds-bar span").style.width = share;
     box.querySelector(".kibitz-odds-score").textContent = line.text || "";
+
+    const bar = document.querySelector(".kibitz-eval-bar");
+    bar.style.flexDirection = black ? "column" : "column-reverse";
+    bar.firstElementChild.style.height = share;
+    bar.hidden = !config.showEvalBar;
   }
 
   function ensureUi(container) {
@@ -957,8 +932,9 @@
     button.className = "kibitz-toggle";
     button.type = "button";
     button.textContent = "K";
-    button.title = "Kibitz coach settings (drag to move; H hide, A arrows, P panel, R re-sample)";
+    button.title = "Kibitz coach settings (drag to move; H hide, A arrows, P panel, X pause, R re-sample)";
     button.setAttribute("aria-label", "Kibitz coach settings");
+    button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-expanded", "false");
 
     const make = (tag, className, text) => {
@@ -981,8 +957,20 @@
       return wrap;
     };
 
+    const announcement = make("div", "kibitz-announcement");
+    announcement.setAttribute("role", "status");
+    announcement.setAttribute("aria-live", "polite");
+    announcement.setAttribute("aria-atomic", "true");
+
     const panel = make("div", "kibitz-panel");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", "Kibitz coach settings");
     panel.hidden = true;
+
+    const evalBar = make("div", "kibitz-eval-bar");
+    evalBar.setAttribute("aria-hidden", "true");
+    evalBar.hidden = true;
+    evalBar.append(make("span"));
 
     const odds = make("div", "kibitz-odds");
     odds.hidden = true;
@@ -1012,6 +1000,11 @@
     }
     movesRow.append(movesSeg);
 
+    const engineStatus = make("p", "kibitz-engine-status");
+    engineStatus.id = "kibitz-engine-status";
+    engineStatus.setAttribute("role", "status");
+    engineStatus.setAttribute("aria-atomic", "true");
+
     const engineSelect = make("select");
     engineSelect.id = "kibitz-engine";
     engineSelect.append(makeOption("lite", "SF Lite"), makeOption("full", "SF Full"));
@@ -1037,9 +1030,26 @@
     const maia3Row = makeRow("Maia 3 Elo", "kibitz-maia3-elo", maia3EloSelect);
     maia3Row.id = "kibitz-maia3-row";
 
+    const maia3TempSelect = make("select");
+    maia3TempSelect.id = "kibitz-maia3-temp";
+    maia3TempSelect.append(makeOption("0", "0 (best)"), makeOption("0.5", "0.5"), makeOption("1", "1.0"), makeOption("1.5", "1.5"));
+    const maia3TempRow = makeRow("Temperature", maia3TempSelect.id, maia3TempSelect);
+    maia3TempRow.id = "kibitz-maia3-temp-row";
+
+    const maia3TopPSelect = make("select");
+    maia3TopPSelect.id = "kibitz-maia3-topp";
+    maia3TopPSelect.append(makeOption("1", "1.0 (all)"), makeOption("0.95", "0.95"), makeOption("0.9", "0.9"), makeOption("0.8", "0.8"));
+    const maia3TopPRow = makeRow("Top P", maia3TopPSelect.id, maia3TopPSelect);
+    maia3TopPRow.id = "kibitz-maia3-topp-row";
+
     const opponentInput = make("input");
     opponentInput.id = "kibitz-opp";
     opponentInput.type = "checkbox";
+
+    const evalInput = make("input");
+    evalInput.id = "kibitz-eval";
+    evalInput.type = "checkbox";
+    evalInput.addEventListener("change", () => configure({ showEvalBar: evalInput.checked }));
 
     const colorSelect = make("select");
     colorSelect.id = "kibitz-color";
@@ -1048,9 +1058,24 @@
     const depthSelect = make("select");
     depthSelect.id = "kibitz-depth";
 
+    const pauseButton = make("button", "kibitz-btn kibitz-pause-btn", "Active");
+    pauseButton.type = "button";
+    pauseButton.id = "kibitz-pause";
+
+    const touchActions = make("div", "kibitz-touch-actions");
+    const arrowsButton = make("button", "kibitz-btn", arrowsHidden ? "Show arrows" : "Hide arrows");
+    arrowsButton.type = "button";
+    arrowsButton.id = "kibitz-arrows";
+    arrowsButton.addEventListener("click", toggleArrows);
+    const resampleButton = make("button", "kibitz-btn", "Re-sample");
+    resampleButton.type = "button";
+    resampleButton.id = "kibitz-resample";
+    resampleButton.addEventListener("click", resample);
+    touchActions.append(arrowsButton, resampleButton);
+
     const clockNote = make("p", "kibitz-clock-note");
     clockNote.hidden = true;
-    const keysNote = make("div", "kibitz-keys", "H hide · A arrows · P panel · R re-sample");
+    const keysNote = make("div", "kibitz-keys", "H hide · A arrows · P panel · X pause · R re-sample");
 
     const actions = make("div", "kibitz-actions");
     const copyFenButton = make("button", "kibitz-btn", "Copy FEN");
@@ -1065,12 +1090,18 @@
 
     panel.append(
       odds,
+      makeRow("Hints", "kibitz-pause", pauseButton),
       movesRow,
+      touchActions,
       makeRow("Engine", "kibitz-engine", engineSelect),
+      engineStatus,
       maia3Row,
+      maia3TempRow,
+      maia3TopPRow,
       makeRow("Opponent hints", "kibitz-opp", opponentInput),
       makeRow("Coach", "kibitz-color", colorSelect),
       makeRow("Depth", "kibitz-depth", depthSelect),
+      makeRow("Eval bar", "kibitz-eval", evalInput),
       clockNote,
       keysNote,
       actions,
@@ -1097,6 +1128,9 @@
       }
       togglePanel(container);
     });
+    panel.querySelector("#kibitz-pause").addEventListener("click", () => {
+      togglePaused();
+    });
     panel.querySelector(".kibitz-seg").addEventListener("click", (event) => {
       const target = event.target.closest("button[data-n]");
       if (target) applyConfig({ multiPv: Number(target.dataset.n) });
@@ -1118,6 +1152,8 @@
       const elo = Number(event.target.value);
       if (Number.isFinite(elo) && elo >= 0) applyConfig({ maia3Elo: elo });
     });
+    maia3TempSelect.addEventListener("change", () => applyConfig({ maia3Temp: Number(maia3TempSelect.value) }));
+    maia3TopPSelect.addEventListener("change", () => applyConfig({ maia3TopP: Number(maia3TopPSelect.value) }));
     let copyTimer = null;
     const copyFenBtn = panel.querySelector("#kibitz-copy-fen");
     const analysisLink = panel.querySelector("#kibitz-open-analysis");
@@ -1138,14 +1174,28 @@
     analysisLink.addEventListener("pointerdown", syncPositionActions);
     analysisLink.addEventListener("focus", syncPositionActions);
 
-    container.append(button, panel);
+    container.append(button, panel, announcement, evalBar);
     applyUiPosition(container);
     applyUiState(container);
     syncPanel();
+
+    panelResize?.disconnect();
+    const pointer = matchMedia("(pointer: coarse)");
+    panelResize = new ResizeObserver(([entry]) => {
+      const compact = entry.contentRect.width <= 480 || pointer.matches;
+      button.classList.toggle("kibitz-compact", compact);
+      panel.classList.toggle("kibitz-compact", compact);
+      applyUiPosition(container);
+    });
+    panelResize.observe(container);
   }
 
   function applyConfig(next) {
     configure(next);
+    if (next.engine) {
+      const board = findBoard();
+      if (board?.parentElement) applyUiPosition(board.parentElement);
+    }
     globalThis.__kibitzCoach?.configure(next);
     globalThis.__kibitzDriver?.refresh?.();
   }
@@ -1153,17 +1203,31 @@
   function syncPanel() {
     const panel = document.querySelector(".kibitz-panel");
     if (!panel) return;
+    const resampleButton = panel.querySelector("#kibitz-resample");
+    resampleButton.hidden = !canResample();
+    resampleButton.disabled = Boolean(config.paused);
+    const pauseBtn = panel.querySelector("#kibitz-pause");
+    if (pauseBtn) {
+      const paused = Boolean(config.paused);
+      pauseBtn.textContent = paused ? "Paused" : "Active";
+      pauseBtn.classList.toggle("paused", paused);
+      pauseBtn.setAttribute("aria-pressed", String(paused));
+      pauseBtn.title = paused ? "Resume hint requests (X)" : "Pause hint requests (X)";
+    }
     for (const button of panel.querySelectorAll(".kibitz-seg button")) {
       button.classList.toggle("on", Number(button.dataset.n) === config.multiPv);
     }
     panel.querySelector("#kibitz-opp").checked = Boolean(config.showOpponent);
+    panel.querySelector("#kibitz-eval").checked = Boolean(config.showEvalBar);
+    document.querySelector(".kibitz-eval-bar").hidden = !config.showEvalBar || panel.querySelector(".kibitz-odds").hidden;
     panel.querySelector("#kibitz-color").value = config.myColor;
     panel.querySelector("#kibitz-engine").value = config.engine || "lite";
     const maia = String(config.engine || "").startsWith("maia");
+    const maia3 = String(config.engine || "").startsWith("maia3-");
     const maia3Row = panel.querySelector("#kibitz-maia3-row");
     const maia3Elo = panel.querySelector("#kibitz-maia3-elo");
     if (maia3Row && maia3Elo) {
-      maia3Row.hidden = !String(config.engine || "").startsWith("maia3-");
+      maia3Row.hidden = !maia3;
       if (!maia3Elo.options.length) {
         for (let rating = 600; rating <= 2600; rating += 100) {
           maia3Elo.add(new Option(String(rating), String(rating)));
@@ -1171,12 +1235,21 @@
       }
       maia3Elo.value = String(config.maia3Elo || 1500);
     }
+    panel.querySelector("#kibitz-maia3-temp-row").hidden = !maia3;
+    panel.querySelector("#kibitz-maia3-topp-row").hidden = !maia3;
+    const temperature = Number(config.maia3Temp) || 0;
+    panel.querySelector("#kibitz-maia3-temp").value = String(temperature);
+    const topP = panel.querySelector("#kibitz-maia3-topp");
+    topP.value = String(config.maia3TopP || 1);
+    topP.disabled = temperature <= 0;
+    topP.title = topP.disabled ? "Top P only applies when temperature is above 0." : "";
     const copyFenBtn = panel.querySelector("#kibitz-copy-fen");
     const analysisLink = panel.querySelector("#kibitz-open-analysis");
     if (copyFenBtn && analysisLink) {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
       analysisLink.href = analysisUrl(fen);
+      globalThis.__kibitzDriver?.syncLineAction(copyFenBtn);
     }
     const select = panel.querySelector("#kibitz-depth");
     select.disabled = maia;
@@ -1190,6 +1263,7 @@
     }
     select.value = String(config.depth);
     void refreshEngineOptions();
+    globalThis.__kibitzDriver?.syncStatus();
   }
 
   function setLowTime(info) {
@@ -1240,7 +1314,7 @@
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: ["style", "class"],
+    attributeFilter: ["style", "class", "data-variant"],
   });
 
   // Safety net for SPA navigation: if the board was swapped without a
@@ -1268,11 +1342,12 @@
   document.addEventListener("keydown", onKeyDown);
 
   const api = {
+    build: BUILD,
     position,
     draw,
     clear: clearSvg,
     isEmpty: () => {
-      const svg = document.querySelector("svg.kibitz-overlay");
+      const svg = findBoard()?.parentElement?.querySelector(":scope > svg.kibitz-overlay");
       return !svg || svg.childElementCount === 0;
     },
     configure,
@@ -1297,6 +1372,7 @@
     },
     destroy: () => {
       observer?.disconnect();
+      panelResize?.disconnect();
       clearInterval(upkeepTimer);
       if (storageListener) {
         try {
@@ -1309,8 +1385,9 @@
       boardEl = null;
       boardFenCache.revision = -1;
       document.removeEventListener("keydown", onKeyDown);
-      document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel").forEach((el) => el.remove());
+      document.querySelectorAll("svg.kibitz-overlay, .kibitz-toggle, .kibitz-panel, .kibitz-announcement, .kibitz-eval-bar").forEach((el) => el.remove());
       document.getElementById(STYLE_ID)?.remove();
+      globalThis.__kibitzDriver?.syncStatus();
       delete globalThis.__kibitzOverlay;
     },
   };
@@ -1330,6 +1407,8 @@
       // storage denied
     }
     syncPanel();
+    const board = findBoard();
+    if (board?.parentElement) applyUiPosition(board.parentElement);
     globalThis.__kibitzDriver?.refresh?.();
   }
 
