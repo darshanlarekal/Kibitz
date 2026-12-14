@@ -631,6 +631,7 @@ const ALLOWED_ORIGINS = new Set([
 const STATIC_FILES = new Set(["/index.html", "/app.js", "/engine.js", "/hint.js", "/study.js", "/coach.js", "/styles.css"]);
 const STATIC_PREFIXES = [
   "/assets/",
+  "/training/",
   "/extension/",
   "/node_modules/chess.js/",
   "/node_modules/cm-chessboard/",

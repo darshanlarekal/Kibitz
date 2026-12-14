@@ -65,6 +65,26 @@ for (const stage of ["startup", "search", "replacement"]) {
   });
 }
 
+test("cancelling a review releases queued work without attributing late scores to the board", async (t) => {
+  const engine = createEngine(t);
+  const worker = engine.worker;
+  const early = engine.analyze("A", 8);
+  engine.stop();
+  worker.emit("readyok");
+  assert.equal(await early, null);
+  assert.equal(worker.commands.includes("position fen A"), false);
+  const first = engine.analyze("B", 8);
+  const queued = engine.analyze("C", 8);
+  engine.stop();
+  assert.deepEqual(await Promise.all([first, queued]), [null, null]);
+  const next = engine.analyze("D", 12);
+  worker.emit("info depth 8 score cp 999 pv a2a4");
+  worker.emit("bestmove a2a4");
+  assert.deepEqual(worker.commands.slice(-3), ["stop", "position fen D", "go depth 12"]);
+  worker.emit("bestmove e2e4");
+  assert.deepEqual(await next, { bestMove: "e2e4", info: null });
+});
+
 test("a terminal reply is not a move and quitting settles the next search", async (t) => {
   const engine = createEngine(t);
   engine.worker.emit("readyok");

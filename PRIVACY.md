@@ -31,8 +31,10 @@ or remote Kibitz service.
   doesn't save or upload either report.
 - The setup scripts download engines and model weights from their upstream
   projects. Those requests are setup downloads, not telemetry.
-- The standalone board at `http://localhost:4173` runs Stockfish in your
-  browser. Its page requests typefaces from Google Fonts.
+- The standalone board loads its assets and Stockfish from the same origin.
+  Imported PGNs and analysis stay in your browser. Alternative lines open
+  with the position in a URL fragment, which can appear in browser history.
+  Older `?fen=` and `?moves=` links send the query to the hosting server.
 
 ## Browser permissions
 

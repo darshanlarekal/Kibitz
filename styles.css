@@ -3,7 +3,7 @@
   --surface: #1c1812;
   --surface-raised: #221d15;
   --line: #2e2820;
-  --line-strong: #463d2e;
+  --line-strong: #81745f;
   --parchment: #f1e8d5;
   --muted: #a89c86;
   --brass: #d9a84e;
@@ -11,7 +11,7 @@
   --good: #93b877;
   --warn: #d9a84e;
   --mistake: #d68a5b;
-  --blunder: #c96a5b;
+  --blunder: #e48271;
 }
 
 * {
@@ -27,7 +27,7 @@ body {
   min-height: 100vh;
   background: var(--ink);
   color: var(--parchment);
-  font-family: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 16px;
   line-height: 1.5;
   display: flex;
@@ -38,36 +38,25 @@ body {
 
 .masthead {
   display: flex;
-  align-items: baseline;
-  gap: 20px;
-  padding: 26px clamp(20px, 4vw, 48px) 18px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px clamp(16px, 4vw, 48px);
   border-bottom: 1px solid var(--line);
 }
 
 .brand {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
-}
-
-.brand-mark {
-  color: var(--brass);
-  font-size: 1.35rem;
-  line-height: 1;
 }
 
 .masthead h1 {
   margin: 0;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: Georgia, "Times New Roman", serif;
   font-weight: 600;
   font-size: 1.55rem;
   letter-spacing: 0.01em;
-}
-
-.tagline {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
 }
 
 .engine-status {
@@ -112,18 +101,18 @@ body {
 .desk {
   flex: 1;
   width: 100%;
-  max-width: 1160px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: clamp(20px, 3.5vw, 44px) clamp(20px, 4vw, 48px);
+  padding: clamp(16px, 3vw, 36px) clamp(16px, 4vw, 48px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: clamp(24px, 4vw, 52px);
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 39%);
+  gap: clamp(22px, 3.5vw, 48px);
   align-items: start;
 }
 
 .board-column {
   min-width: 0;
-  max-width: 640px;
+  max-width: min(640px, max(460px, 100dvh - 244px));
   width: 100%;
   justify-self: center;
 }
@@ -184,15 +173,15 @@ body {
 
 .cm-chessboard.kibitz .coordinates .coordinate {
   fill: var(--muted);
-  font-family: "Instrument Sans", sans-serif;
+  font-family: system-ui, sans-serif;
 }
 
 .cm-chessboard.kibitz .coordinates .coordinate.black {
-  fill: #6b5335;
+  fill: #352817;
 }
 
 .cm-chessboard.kibitz .coordinates .coordinate.white {
-  fill: #8a7351;
+  fill: #4d3825;
 }
 
 .cm-chessboard .arrow-success {
@@ -237,8 +226,9 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 16px;
-  font-size: 0.95rem;
+  margin-top: 12px;
+  font-size: 0.92rem;
+  flex-wrap: wrap;
 }
 
 .turn-dot {
@@ -271,7 +261,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 14px;
 }
 
 .board-controls .btn {
@@ -292,7 +282,8 @@ body {
   background: transparent;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  padding: 9px 15px;
+  padding: 9px 14px;
+  min-height: 44px;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
@@ -360,7 +351,7 @@ input:focus-visible {
 
 .coach-head h2 {
   margin: 0;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: Georgia, "Times New Roman", serif;
   font-weight: 600;
   font-size: 1.25rem;
 }
@@ -413,7 +404,7 @@ input:focus-visible {
 }
 
 .hint-move {
-  font-family: "Fraunces", Georgia, serif;
+  font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(2.1rem, 4.5vw, 2.7rem);
   font-weight: 600;
   line-height: 1.1;
@@ -581,7 +572,7 @@ input:focus-visible {
 
 .move-num {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
 }
 
 .move-cell {
@@ -683,14 +674,17 @@ select {
 /* Footer */
 
 .footnote {
-  padding: 18px clamp(20px, 4vw, 48px) 26px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 14px clamp(16px, 4vw, 48px) 20px;
   color: var(--muted);
   font-size: 0.78rem;
 }
 
 /* Responsive */
 
-@media (max-width: 920px) {
+@media (max-width: 840px) {
   .desk {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -700,7 +694,7 @@ select {
     justify-self: center;
   }
 
-  .coach {
+  #panels {
     max-width: 560px;
     width: 100%;
     justify-self: center;
@@ -709,22 +703,23 @@ select {
 
 @media (max-width: 560px) {
   .masthead {
-    flex-wrap: wrap;
-    gap: 6px 14px;
+    gap: 6px 12px;
   }
 
   .engine-status {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .tagline {
-    display: none;
+    font-size: 0.75rem;
+    gap: 5px;
   }
 
   .board-controls {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+
+  .board-controls .btn {
+    padding: 6px 3px;
+    font-size: 0.8rem;
   }
 
   #undo {

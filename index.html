@@ -3,27 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kibitz · a friendly chess second</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/node_modules/cm-chessboard/assets/chessboard.css">
-  <link rel="stylesheet" href="/node_modules/cm-chessboard/assets/extensions/arrows/arrows.css">
-  <link rel="stylesheet" href="/node_modules/cm-chessboard/assets/extensions/markers/markers.css">
-  <link rel="stylesheet" href="/node_modules/cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css">
-  <link rel="stylesheet" href="/styles.css">
+  <title>Kibitz · Chess analysis and game review</title>
+  <meta name="description" content="Review a chess game with Stockfish, explore the moves and practice missed chances in your browser.">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="./assets/mark.svg">
+  <link rel="stylesheet" href="./node_modules/cm-chessboard/assets/chessboard.css">
+  <link rel="stylesheet" href="./node_modules/cm-chessboard/assets/extensions/arrows/arrows.css">
+  <link rel="stylesheet" href="./node_modules/cm-chessboard/assets/extensions/markers/markers.css">
+  <link rel="stylesheet" href="./node_modules/cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./training/tools.css">
 </head>
 <body>
   <header class="masthead">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">♞</span>
+      <img src="./assets/mark.svg" width="36" height="36" alt="">
       <h1>Kibitz</h1>
     </div>
-    <p class="tagline">A friendly second for casual games.</p>
-    <p class="engine-status" id="engine-status" role="status">
-      <span class="status-dot loading" id="status-dot"></span>
-      <span id="status-text">Waking the engine…</span>
-    </p>
+    <nav id="tools" aria-label="Study tools">
+      <button type="button" aria-pressed="true" aria-controls="panel-board">Board</button>
+    </nav>
+    <button type="button" id="import-pgn" class="btn btn-primary">Import PGN</button>
   </header>
 
   <main class="desk">
@@ -39,6 +39,10 @@
       <div class="turn-line">
         <span class="turn-dot" id="turn-dot"></span>
         <span id="turn-label" role="status">White to move</span>
+        <span class="engine-status" id="engine-status" role="status">
+          <span class="status-dot loading" id="status-dot"></span>
+          <span id="status-text">Waking the engine…</span>
+        </span>
         <span class="eval-text" id="eval-text">·</span>
       </div>
       <div class="board-controls">
@@ -49,9 +53,10 @@
       </div>
     </section>
 
-    <aside class="coach" aria-label="Coach panel">
+    <aside id="panels" aria-label="Study panel">
+      <section class="coach" id="panel-board">
       <div class="coach-head">
-        <h2>Coach</h2>
+        <h2>Analysis</h2>
         <label class="switch">
           <input type="checkbox" id="hints-toggle" checked>
           <span>Show best move</span>
@@ -89,24 +94,54 @@
           <option value="16">16 · deep</option>
         </select>
       </div>
+      <button class="btn" type="button" id="review-board">Review game</button>
+      </section>
     </aside>
   </main>
 
+  <dialog id="import-dialog" aria-labelledby="import-title" class="coach-dialog">
+    <form id="import-form" class="tool">
+      <h2 id="import-title">Import a game</h2>
+      <p>Paste one finished game from Lichess or Chess.com, or open a PGN file. The main line replaces the current board.</p>
+      <div class="actions">
+        <label class="btn file-picker">Choose file<input type="file" id="pgn-file" accept=".pgn,.txt,application/x-chess-pgn,text/plain"></label>
+        <button type="button" class="btn" id="example">Load example</button>
+      </div>
+      <label>Game notation
+        <textarea id="pgn" rows="6" spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6 …" required></textarea>
+      </label>
+      <div id="import-options" class="actions">
+        <label>I played
+          <select id="player"><option value="w">White</option><option value="b">Black</option></select>
+        </label>
+        <label>Review depth
+          <select id="review-depth"><option value="8">8 · quick</option><option value="12">12 · standard</option><option value="16">16 · deep</option></select>
+        </label>
+      </div>
+      <p id="import-error" role="alert"></p>
+      <div class="actions">
+        <button class="btn btn-primary" id="run-review">Review game</button>
+        <button class="btn" type="button" id="import-close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer class="footnote">
-    Stockfish runs locally in this tab. Your game is never sent anywhere.
+    <span>Stockfish runs in your browser. For study and unrated practice only.</span>
+    <a href="https://github.com/darshanlarekal/Kibitz" rel="noreferrer" target="_blank">Kibitz on GitHub</a>
   </footer>
 
   <script type="importmap">
     {
       "imports": {
-        "chess.js": "/node_modules/chess.js/dist/esm/chess.js",
-        "cm-chessboard": "/node_modules/cm-chessboard/src/Chessboard.js",
-        "cm-chessboard/markers": "/node_modules/cm-chessboard/src/extensions/markers/Markers.js",
-        "cm-chessboard/arrows": "/node_modules/cm-chessboard/src/extensions/arrows/Arrows.js",
-        "cm-chessboard/promotion": "/node_modules/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js"
+        "chess.js": "./node_modules/chess.js/dist/esm/chess.js",
+        "cm-chessboard": "./node_modules/cm-chessboard/src/Chessboard.js",
+        "cm-chessboard/markers": "./node_modules/cm-chessboard/src/extensions/markers/Markers.js",
+        "cm-chessboard/arrows": "./node_modules/cm-chessboard/src/extensions/arrows/Arrows.js",
+        "cm-chessboard/promotion": "./node_modules/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js"
       }
     }
   </script>
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
