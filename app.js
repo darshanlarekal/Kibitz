@@ -172,7 +172,9 @@ async function analyzePosition() {
     if (pending) {
       const before = await evaluate(pending.before, depth, token);
       if (token !== state.token) return;
-      classifyMove(pending, before, after);
+      pending.bestSan = before.bestUci ? sanForUci(pending.before, before.bestUci) : null;
+      study.gradeCurrent(before, after);
+      state.pending = null;
     }
     state.everAnalyzed = true;
     setStatus(terminal ? "finished" : "ready");
@@ -182,24 +184,6 @@ async function analyzePosition() {
     setStatus("error");
   }
   render();
-}
-
-function classifyMove(record, before, after) {
-  const sign = record.color === "w" ? 1 : -1;
-  const loss = Math.max(0, (scoreOf(before) - scoreOf(after)) * sign);
-  record.loss = loss;
-  record.enginePick = record.lan === before.bestUci;
-  record.quality = qualityOf(loss, record.enginePick);
-  record.bestSan = before.bestUci ? sanForUci(record.before, before.bestUci) : null;
-  state.pending = null;
-}
-
-function qualityOf(loss, enginePick) {
-  if (enginePick || loss < 0.15) return "best";
-  if (loss < 0.45) return "good";
-  if (loss < 0.9) return "inaccuracy";
-  if (loss < 2.2) return "mistake";
-  return "blunder";
 }
 
 function review(ply) {
@@ -256,14 +240,6 @@ function evalEntry(info, fen) {
   if (info?.mate !== undefined) entry.whiteMate = info.mate * sign;
   else entry.whiteCp = (info?.cp ?? 0) * sign;
   return entry;
-}
-
-function scoreOf(entry) {
-  if (entry.whiteResult !== undefined) return entry.whiteResult * 16;
-  if (entry.whiteMate !== undefined) {
-    return Math.sign(entry.whiteMate) * (10 - Math.min(Math.abs(entry.whiteMate), 9));
-  }
-  return Math.max(-15, Math.min(15, entry.whiteCp / 100));
 }
 
 function evalText(entry) {
