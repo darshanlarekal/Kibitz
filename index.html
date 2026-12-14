@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./node_modules/cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./training/tools.css">
+  <link rel="stylesheet" href="./training/player.css">
 </head>
 <body>
   <header class="masthead">
@@ -118,6 +119,7 @@
           <select id="review-depth"><option value="8">8 · quick</option><option value="12">12 · standard</option><option value="16">16 · deep</option></select>
         </label>
       </div>
+      <label class="check"><input type="checkbox" id="remember" checked>Save this review in this browser</label>
       <p id="import-error" role="alert"></p>
       <div class="actions">
         <button class="btn btn-primary" id="run-review">Review game</button>

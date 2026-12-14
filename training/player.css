@@ -1,0 +1,26 @@
+.history-row strong { color: var(--brass-bright); font-variant-numeric: tabular-nums; }
+.history-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.history-row .line-row { flex: 1; min-width: 0; border-bottom: none; }
+.history-row small { font-weight: 400; color: var(--muted); display: block; margin-top: 3px; }
+.history-row meter { width: 4rem; height: 10px; display: block; margin-top: 3px; }
+.text-action { border: none; font: inherit; font-size: 0.85rem; padding: 8px; min-height: 44px; color: var(--muted); cursor: pointer; background: none; }
+.text-action:hover { color: var(--parchment); text-decoration: underline; }
+#panel-progress table td { min-width: 60px; }
+#panel-progress tbody > tr:first-child td { font: inherit; }
+#panel-progress tbody th { padding-right: 8px; }
+body[data-tool=puzzles] :is(#engine-status, #eval-text, #undo, #redo, #new-game) { display: none; }
+body[data-tool=puzzles] .eval-rail { visibility: hidden; }
+body[data-tool=puzzles] .board-controls { display: flex; justify-content: end; }
+#panel-puzzles .solution { font: 1.2rem/1.5 Georgia, serif; color: var(--brass-bright); }
+#panel-puzzles .move-form { border-top: 1px solid var(--line); padding-top: 16px; }
+#panel-coach :is(#profile-status,#ai-status):empty { display: none; }
+#panel-coach h3 { color: var(--parchment); }
+#panel-coach .tool-list button { font-weight: normal; font-size: 0.9rem; line-height: 1.5; }
+#panel-coach details { margin-top: 4px; padding-top: 0; }
+#panel-coach [open] { padding-bottom: 10px; }
+#panel-coach #response { padding-top: 12px; border-top: 1px solid var(--line); white-space: pre-wrap; font-size: 0.95rem; }
+#panel-coach #ai-status { color: var(--brass-bright); }
+@media (max-width: 360px) {
+  .history-row { flex-wrap: wrap; }
+  .history-row .line-row { flex-basis: 100%; }
+}

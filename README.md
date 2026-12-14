@@ -657,6 +657,15 @@ Outside the book it labels the last known opening. The
 [Lichess opening database](https://github.com/lichess-org/chess-openings)
 ships with the board; it doesn't make remote queries or estimate popularity.
 
+### Track progress
+
+Leave **Save this review in this browser** checked to reopen a game later
+in **Progress**. The newest 30 reviews are kept on this device. Repeating
+a review of the same line as the same side updates the score in place.
+The trend compares the newer half of scored games with the earlier half,
+in percentage points. Your average counts each scored game once.
+Choose **Remove** for one game or **Clear review history** for all games.
+
 ---
 
 ## The no-install alternative
