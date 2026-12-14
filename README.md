@@ -61,8 +61,9 @@
 - Stockfish Lite and Full, Maia 1 (1100 to 1900), and Maia 3 (5M, 23M, 79M).
 - Maia 3 rating, temperature, and Top P controls in the K panel and toolbar popup.
 - Separate board readers for lichess and chess.com.
-- Everything local: the server listens on `127.0.0.1:4173` and positions are
-  sent only to your local engine.
+- Local analysis: the extension talks to your engine at `127.0.0.1:4173`.
+  The standalone board uses Stockfish in the browser. AI explanations are
+  optional and off by default.
 - Chromium 103+ and Firefox 140+ from the same extension code. Mozilla
   signs the Firefox release for installation across browser restarts.
 - Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `X` pause, `R` re-sample.
@@ -675,6 +676,29 @@ half-moves. Type a move or play it on the board. **Reveal line** shows the
 answer but doesn't mark it solved. **Retry** restarts the position and
 **Return to game** restores the original board, line and orientation.
 
+### Get a study plan
+
+After reviewing a game, open **Coach**. The local plan explains turning
+points and suggests drills using up to 20 reviews. Select a decision to
+revisit it. Under **Player profile and memory**, save your rating, goal and
+guidelines, or delete them. The extension's **Local coach & memory** link
+opens the standalone coach at `http://localhost:4173/#coach`. It never reads
+a live game from the extension.
+
+**Ask an AI coach** is optional. Use the full OpenAI-compatible chat URL:
+`http://127.0.0.1:11434/v1/chat/completions` for Ollama or
+`http://127.0.0.1:1234/v1/chat/completions` for LM Studio. Start the provider
+and enter the name of a model you installed. For hosted providers use HTTPS,
+a restricted key and a provider that explicitly supports browser requests.
+Set the highest per-million token price and your budget. The estimate uses
+one input token per UTF-8 byte, 256 extra tokens for framing and your reply
+limit (64–800). Only a provider-side cap can guarantee your bill.
+
+Check the disclosure and opt in for one request. If your browser blocks the
+connection, use the local board and allow its exact origin in the provider's
+CORS settings. Do not disable browser security. Treat model output as advice:
+it can be wrong and never changes Stockfish's scores.
+
 ---
 
 ## The no-install alternative
@@ -756,20 +780,14 @@ not the system compiler, PyTorch or all transitive Python packages.
 
 ---
 
-## Roadmap
-
-Planned features include threat hints, one-line move explanations and optional
-LLM coaching with memory and study guides. LLM coaching is not available yet.
-It will be opt-in and will not run during a live game.
-
----
-
 ## Privacy
 
 Kibitz has no accounts, telemetry, analytics, or remote Kibitz service. The
 extension sends positions to the local server on port `4173` for analysis.
 If you choose **Open analysis**, the position goes to lichess.org in the
-URL. Settings stay in browser storage.
+URL. Settings, saved reviews and coaching profiles stay in browser storage.
+An AI request sends your saved profile and selected review facts directly to
+the provider you choose.
 Read [PRIVACY.md](PRIVACY.md) for the full policy.
 
 ## Changelog
