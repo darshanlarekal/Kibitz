@@ -16,8 +16,16 @@ need() {
   }
 }
 
-need git
 need node
+
+if [ -f "$ENG/maia3.ready" ] &&
+  node "$ROOT/scripts/engine-assets.mjs" maia3 &&
+  "$PY" -c 'import torch, maia3' >/dev/null 2>&1; then
+  echo "Maia 3 is already installed and verified."
+  exit 0
+fi
+
+need git
 
 mkdir -p "$ENG" "$HF"
 revision="$(node "$ROOT/scripts/engine-assets.mjs" maia3-revision)"
