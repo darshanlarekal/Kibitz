@@ -5,14 +5,13 @@ import { Arrows, ARROW_TYPE } from "cm-chessboard/arrows";
 import { PromotionDialog, PROMOTION_DIALOG_RESULT_TYPE } from "cm-chessboard/promotion";
 import { Engine } from "./engine.js";
 import { QUALITY, Study, studyPgn } from "./study.js";
-import { playableFen } from "./hint.js";
 
 const $ = (id) => document.getElementById(id);
 
 const ENGINE_URL = "/node_modules/stockfish/bin/stockfish-19-lite-single.js";
 
-const chess = new Chess();
-const study = new Study(chess);
+const { study, error } = Study.fromLink(new URLSearchParams(window.location.search));
+const chess = study.chess;
 const engine = new Engine(ENGINE_URL);
 
 // fen -> { whiteCp | whiteMate, bestUci }
@@ -24,21 +23,9 @@ const state = {
   token: 0,
   status: "loading",
   everAnalyzed: false,
-  pending: null, // the move waiting for the engine's verdict
-  fenError: null,
+  pending: null,
+  linkError: error,
 };
-
-const initialFen = new URLSearchParams(window.location.search).get("fen")?.trim();
-if (initialFen) {
-  try {
-    // chess.js keeps impossible castling rights and can manufacture a pawn for a stale target.
-    if (!playableFen(initialFen)) throw new Error("invalid position");
-    chess.load(initialFen);
-  } catch {
-    chess.reset();
-    state.fenError = "Invalid ?fen= parameter in URL; loaded starting position.";
-  }
-}
 
 const board = new Chessboard($("board"), {
   position: chess.fen(),
@@ -219,7 +206,7 @@ function newGame() {
   if (board.isPromotionDialogShown()) return;
   board.cancelMoveInput();
   study.reset();
-  state.fenError = null;
+  state.linkError = null;
   board.setOrientation(COLOR.white);
   showPosition(true);
 }
@@ -383,8 +370,8 @@ function renderFeedback() {
 
   const last = study.current;
   if (!last) {
-    box.innerHTML = state.fenError
-      ? `<p class="hint-note">${state.fenError}</p>`
+    box.innerHTML = state.linkError
+      ? `<p class="hint-note">${state.linkError}</p>`
       : `<p>Make a move and the coach will compare it with the engine's pick.</p>`;
     return;
   }
@@ -568,9 +555,7 @@ engine.onError = () => {
 const boardImage = $("board").querySelector('svg[role="img"]');
 boardImage.setAttribute("aria-label", "Chess position");
 boardImage.setAttribute("aria-describedby", "turn-label position-description");
-describeBoard();
-render();
-analyzePosition();
+showPosition(false);
 
 // Handy for poking at the app from the console or an automated browser.
 window.kibitz = { chess, board, playMove, undo, newGame, study, state };
