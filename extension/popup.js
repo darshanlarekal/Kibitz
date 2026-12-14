@@ -1,5 +1,7 @@
+import { diagnostics } from "./diagnostics.js";
+
 (() => {
-  const DEFAULTS = { engine: "lite", multiPv: 3, showOpponent: false, myColor: "auto", depth: 12, maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
+  const DEFAULTS = { engine: "lite", multiPv: 3, showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
   const MAIA_RATINGS = [1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900];
   const ENGINE_LABEL = {
     lite: "Stockfish Lite",
@@ -50,6 +52,7 @@
   const depthSelect = $("depth");
   const colorSelect = $("color");
   const opponentInput = $("opponent");
+  const evalInput = $("eval-bar");
   const versionLabel = $("version");
   const resetSettingsBtn = $("reset-settings");
   const resetDialog = $("reset-dialog");
@@ -175,6 +178,7 @@
     maia3TopPSelect.title = temp <= 0 ? "Top P only applies when temperature is above 0." : "";
     colorSelect.value = config.myColor;
     opponentInput.checked = Boolean(config.showOpponent);
+    evalInput.checked = Boolean(config.showEvalBar);
     const selectedOption = engineSelect.querySelector(`option[value="${config.engine}"]`);
     if (!selectedOption?.disabled) notInstalledNote = "";
     engineNoteEl.textContent = notInstalledNote || engineNote(config.engine);
@@ -187,10 +191,11 @@
     statusText.textContent = text;
   }
 
-  async function health() {
+  async function readApi(endpoint) {
     try {
-      const response = await fetch(`${API}/api/health`, {
+      const response = await fetch(`${API}/api/${endpoint}`, {
         cache: "no-store",
+        redirect: "error",
         signal: AbortSignal.timeout(2500),
       });
       if (!response.ok) return null;
@@ -201,30 +206,23 @@
   }
 
   async function loadEngines() {
-    try {
-      const response = await fetch(`${API}/api/engines`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(2500),
-      });
-      if (!response.ok) return;
-      const data = await response.json();
-      for (const item of data.engines || []) {
-        const option = engineSelect.querySelector(`option[value="${item.id}"]`);
-        if (!option) continue;
-        option.disabled = !item.available;
-        option.textContent = item.available ? item.label : `${item.label} (not installed)`;
-      }
-      if (engineSelect.selectedOptions[0]?.disabled) {
-        notInstalledNote = setupHint(config.engine);
-        engineNoteEl.textContent = notInstalledNote;
-      }
-    } catch {
-      // server offline, nothing to disable
+    const data = await readApi("engines");
+    if (!Array.isArray(data?.engines)) return;
+    for (const item of data.engines) {
+      if (!Object.hasOwn(ENGINE_LABEL, item?.id)) continue;
+      const option = engineSelect.querySelector(`option[value="${item.id}"]`);
+      if (!option) continue;
+      option.disabled = !item.available;
+      option.textContent = item.available ? item.label : `${item.label} (not installed)`;
+    }
+    if (engineSelect.selectedOptions[0]?.disabled) {
+      notInstalledNote = setupHint(config.engine);
+      engineNoteEl.textContent = notInstalledNote;
     }
   }
 
   async function refreshHealth() {
-    const data = await health();
+    const data = await readApi("health");
     if (!data) {
       setStatus("offline", "Server offline. Run npm start.");
       return null;
@@ -319,24 +317,58 @@
     }
   }
 
-  function refreshSiteAccess() {
+  function hasSiteAccess() {
     const permissions = permissionsApi();
-    if (!siteAccess) return;
-    if (!IS_FIREFOX || !permissions?.contains) {
-      siteAccess.hidden = true;
-      return;
-    }
+    if (!permissions?.contains) return null;
+    return new Promise((resolve) => {
+      try {
+        permissions.contains({ origins: ORIGINS }, (granted) => {
+          resolve(chrome.runtime?.lastError ? null : granted);
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function refreshSiteAccess() {
+    if (IS_FIREFOX && siteAccess) siteAccess.hidden = (await hasSiteAccess()) !== false;
+  }
+
+  async function copyDiagnostics(includeFen) {
+    const note = $("diagnostics-note");
+    const buttons = [$("copy-diagnostics"), $("copy-diagnostics-fen")];
+    if (buttons[0].hasAttribute("aria-disabled")) return;
+    for (const button of buttons) button.setAttribute("aria-disabled", "true");
+    note.textContent = "Checking the local server…";
     try {
-      permissions.contains({ origins: ORIGINS }, (granted) => {
-        void chrome.runtime?.lastError;
-        siteAccess.hidden = Boolean(granted);
+      const [health, inventory, granted, tab] = await Promise.all([
+        readApi("health"), readApi("engines"), hasSiteAccess(),
+        new Promise((resolve) => messageActiveTab({ type: "kibitz:diagnostics", includeFen }, resolve)),
+      ]);
+      const runtime = globalThis.chrome?.runtime;
+      const report = diagnostics({
+        manifest: runtime?.getManifest?.(), extensionId: runtime?.id, userAgent: navigator.userAgent,
+        siteAccess: granted, selected: config.engine, labels: ENGINE_LABEL, health, inventory, tab, includeFen,
       });
-    } catch {
-      siteAccess.hidden = true;
+      if (includeFen && !report.fen) {
+        note.textContent = "No position available. Open a board and retry.";
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+        note.textContent = includeFen ? "Copied with the current FEN." : "Copied without game data.";
+      } catch {
+        note.textContent = "Copy failed. Check clipboard access and retry.";
+      }
+    } finally {
+      for (const button of buttons) button.removeAttribute("aria-disabled");
     }
   }
 
   function bind() {
+    $("copy-diagnostics").addEventListener("click", () => copyDiagnostics(false));
+    $("copy-diagnostics-fen").addEventListener("click", () => copyDiagnostics(true));
     if (grantAccessBtn) {
       grantAccessBtn.addEventListener("click", () => {
         const permissions = permissionsApi();
@@ -391,6 +423,10 @@
     });
     opponentInput.addEventListener("change", () => {
       config.showOpponent = opponentInput.checked;
+      saveConfig();
+    });
+    evalInput.addEventListener("change", () => {
+      config.showEvalBar = evalInput.checked;
       saveConfig();
     });
     if (resetSettingsBtn && resetDialog) {
@@ -472,25 +508,27 @@
     if (openAnalysisLink) openAnalysisLink.href = analysisHref(activeFen, activeColor);
   }
 
-  function readActiveFen(callback) {
+  function messageActiveTab(message, callback) {
     if (!globalThis.chrome?.tabs?.query || !globalThis.chrome?.tabs?.sendMessage) {
       callback(null);
       return;
     }
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       const tabId = tabs?.[0]?.id;
-      if (!tabId) {
+      if (chrome.runtime.lastError || !tabId) {
         callback(null);
         return;
       }
-      chrome.tabs.sendMessage(tabId, { type: "kibitz:getFen" }, (res) => {
-        if (chrome.runtime.lastError || !res?.fen) {
-          callback(null);
-          return;
-        }
-        applyActiveFen(res);
-        callback(res);
+      chrome.tabs.sendMessage(tabId, message, (res) => {
+        callback(chrome.runtime.lastError ? null : res);
       });
+    });
+  }
+
+  function readActiveFen(callback) {
+    messageActiveTab({ type: "kibitz:getFen" }, (res) => {
+      applyActiveFen(res);
+      callback(res);
     });
   }
 

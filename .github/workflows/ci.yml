@@ -34,6 +34,7 @@ jobs:
       - run: npm test
       - run: npm run build:packages
       - run: npm run checksums
+      - run: npm run verify:release
       - run: npm run lint:firefox
       - uses: actions/upload-artifact@v4
         with:

@@ -13,6 +13,7 @@ need() {
   }
 }
 
+need node
 need git
 need curl
 need meson
@@ -27,29 +28,14 @@ fi
 
 mkdir -p "$ENG/maia" "$ENG/deps"
 
-if [ ! -f "$ENG/deps/usr/lib/libopenblas.so.0" ]; then
-  echo "Fetching OpenBLAS..."
-  tmp="$(mktemp -d)"
-  if ! curl -fsSL -o "$tmp/openblas.pkg.tar.zst" \
-    "https://archlinux.org/packages/extra/x86_64/openblas/download/"; then
-    rm -rf "$tmp"
-    echo "Failed to download OpenBLAS." >&2
-    exit 1
-  fi
-  if ! bsdtar -xf "$tmp/openblas.pkg.tar.zst" -C "$ENG/deps"; then
-    rm -rf "$tmp"
-    echo "Downloaded OpenBLAS package is not a valid archive." >&2
-    exit 1
-  fi
-  rm -rf "$tmp"
-fi
-
 if [ ! -x "$ENG/lc0/build/release/lc0" ]; then
+  node "$ROOT/scripts/engine-assets.mjs" openblas --install
   if [ ! -d "$ENG/lc0/.git" ]; then
     echo "Cloning lc0..."
-    git clone --depth 1 --branch release/0.32 \
+    git clone --depth 1 --branch v0.32.1 \
       https://github.com/LeelaChessZero/lc0.git "$ENG/lc0"
   fi
+  node "$ROOT/scripts/engine-assets.mjs" lc0
   echo "Configuring lc0..."
   if ! meson setup "$ENG/lc0/build/release" "$ENG/lc0" --buildtype=release \
     -Dopenblas_include="$ENG/deps/usr/include/openblas" \
@@ -66,26 +52,7 @@ if [ ! -x "$ENG/lc0/build/release/lc0" ]; then
   ninja -C "$ENG/lc0/build/release"
 fi
 
-for rating in 1100 1200 1300 1400 1500 1600 1700 1800 1900; do
-  file="$ENG/maia/maia-$rating.pb.gz"
-  if [ -s "$file" ] && ! gzip -t "$file" 2>/dev/null; then
-    rm -f "$file"
-  fi
-  if [ ! -s "$file" ]; then
-    echo "Fetching Maia $rating..."
-    if ! curl -fsSL -o "$file" \
-      "https://github.com/CSSLab/maia-chess/releases/download/v1.0/maia-$rating.pb.gz"; then
-      rm -f "$file"
-      echo "Failed to download Maia $rating." >&2
-      exit 1
-    fi
-    if ! gzip -t "$file" 2>/dev/null; then
-      rm -f "$file"
-      echo "Downloaded Maia $rating is not a valid gzip file." >&2
-      exit 1
-    fi
-  fi
-done
+node "$ROOT/scripts/engine-assets.mjs" maia1 --install
 
 if ! { ldconfig -p 2>/dev/null | grep -q "libgfortran.so.5" || [ -e /usr/lib/libgfortran.so.5 ]; }; then
   echo "Warning: libgfortran.so.5 was not found. lc0 may fail to start." >&2

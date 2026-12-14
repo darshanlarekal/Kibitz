@@ -16,6 +16,7 @@ const RUNTIME_FILES = [
   "popup.html",
   "popup.css",
   "popup.js",
+  "diagnostics.js",
 ];
 
 export async function readProject() {
@@ -38,6 +39,7 @@ export async function stage(out, manifest) {
     await cp(path.join(extensionDir, file), path.join(out, file));
   }
   await cp(path.join(extensionDir, "icons"), path.join(out, "icons"), { recursive: true });
+  for (const notice of ["LICENSE", "THIRD_PARTY.md"]) await cp(path.join(root, notice), path.join(out, notice));
   await writeFile(path.join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
