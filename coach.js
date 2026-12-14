@@ -190,6 +190,9 @@
     };
   }
 
+  let lastHint = null;
+  let lastOrientation;
+
   async function tick() {
     if (destroyed) return;
     const overlay = globalThis.__kibitzOverlay;
@@ -197,6 +200,14 @@
 
     const config = overlay.config;
     const position = overlay.position();
+    if (position?.transient && !config.paused) return schedule();
+
+    const orientation = overlay.orientation?.();
+    const flipped = orientation !== lastOrientation;
+    if (flipped) {
+      lastOrientation = orientation;
+      overlay.refreshPanel?.();
+    }
     if (!position || config.paused || position.unsupported) {
       if (position?.unsupported && !config.paused) {
         if (lastFen !== "unsupported") overlay.draw({ error: true, message: "position unsupported" });
@@ -207,7 +218,6 @@
       }
       return;
     }
-    if (position.transient) return schedule();
 
     let fen;
     try {
@@ -217,8 +227,12 @@
       lastFen = "";
       return;
     }
-    if (fen === lastFen) return;
+    if (fen === lastFen) {
+      if (flipped && lastHint) overlay.draw(lastHint);
+      return;
+    }
     lastFen = fen;
+    lastHint = null;
 
     overlay.clear();
     // A failed worker is retried only for a new position or settings change.
@@ -232,7 +246,8 @@
     }
     const result = await requestHint(fen, config.depth, config.multiPv);
     if (destroyed || !result || fen !== lastFen) return;
-    overlay.draw(buildHint(fen, result, config.depth));
+    lastHint = buildHint(fen, result, config.depth);
+    overlay.draw(lastHint);
   }
 
   function schedule() {
@@ -240,8 +255,10 @@
     timer = setTimeout(tick, 150);
   }
 
-  observer = new MutationObserver(schedule);
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  observer = new MutationObserver((records) => {
+    if (records.some(record => record.type !== "attributes" || record.target.matches(".cg-wrap"))) schedule();
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributeFilter: ["class"] });
   schedule();
 
   globalThis.__kibitzCoach = {
