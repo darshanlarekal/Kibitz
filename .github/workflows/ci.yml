@@ -26,9 +26,9 @@ jobs:
             git fetch --depth=1 origin "${GITHUB_REF_NAME}"
           fi
           git checkout --detach FETCH_HEAD
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
@@ -36,7 +36,7 @@ jobs:
       - run: npm run checksums
       - run: npm run verify:release
       - run: npm run lint:firefox
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: kibitz-packages
           path: |
