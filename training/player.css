@@ -9,7 +9,7 @@
 #panel-progress tbody > tr:first-child td { font: inherit; }
 #panel-progress tbody th { padding-right: 8px; }
 body[data-tool=puzzles] :is(#engine-status, #eval-text, #undo, #redo, #new-game) { display: none; }
-body[data-tool=puzzles] .eval-rail { visibility: hidden; }
+body[data-tool=puzzles] .eval-rail { opacity: 0; }
 body[data-tool=puzzles] .board-controls { display: flex; justify-content: end; }
 #panel-puzzles .solution { font: 1.2rem/1.5 Georgia, serif; color: var(--brass-bright); }
 #panel-puzzles .move-form { border-top: 1px solid var(--line); padding-top: 16px; }

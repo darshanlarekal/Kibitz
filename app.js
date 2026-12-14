@@ -10,6 +10,7 @@ import { attachReview } from "./training/review-panel.js";
 import { whiteChance } from "./training/review.js";
 import { attachOpenings } from "./training/openings-panel.js";
 import { attachProgress } from "./training/progress-panel.js";
+import { attachPuzzles } from "./training/puzzle-panel.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,6 +20,7 @@ const ENGINE_URL = new URL("./node_modules/stockfish/bin/stockfish-19-lite-singl
 const params = location.hash.startsWith("#?") ? location.hash.slice(2) : location.search;
 let { study, error } = Study.fromLink(new URLSearchParams(params));
 let chess = study.chess;
+let drill;
 const engine = new Engine(ENGINE_URL);
 
 // fen -> { whiteCp | whiteMate, bestUci }
@@ -57,7 +59,7 @@ const board = new Chessboard($("board"), {
 board.enableMoveInput((event) => {
   switch (event.type) {
     case INPUT_EVENT_TYPE.moveInputStarted: {
-      if (!desk.playable || chess.isGameOver()) return false;
+      if (!canPlay()) return false;
       const moves = chess.moves({ square: event.squareFrom, verbose: true });
       if (moves.length) board.addLegalMovesMarkers(moves);
       return true;
@@ -102,7 +104,7 @@ function clearMoveError() {
 moveInput.addEventListener("input", clearMoveError);
 $("move-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (chess.isGameOver() || board.isPromotionDialogShown()) return;
+  if (!canPlay() || board.isPromotionDialogShown()) return;
   const text = moveInput.value.trim().replaceAll("0", "O");
   const coordinate = text.toLowerCase();
   const move = chess.moves({ verbose: true }).find(({ san, lan }) =>
@@ -121,8 +123,16 @@ $("move-form").addEventListener("submit", (event) => {
 
 /* Game flow */
 
+function canPlay() {
+  return desk.playable && (drill ? drill.puzzle && !drill.puzzle.done : !chess.isGameOver());
+}
+
 function playMove(from, to, promotion) {
-  if (!desk.playable || chess.isGameOver()) return;
+  if (!canPlay()) return;
+  if (drill) {
+    drill.attempt({ from, to, promotion });
+    return;
+  }
   study.play({ from, to, promotion });
   showPosition(true);
 }
@@ -182,7 +192,7 @@ async function analyzePosition() {
 }
 
 function review(ply) {
-  if (desk.busy || board.isPromotionDialogShown() || !study.seek(ply)) return;
+  if (drill || desk.busy || board.isPromotionDialogShown() || !study.seek(ply)) return;
   const focus = document.activeElement;
   board.cancelMoveInput();
   showPosition(false);
@@ -200,12 +210,28 @@ function newGame() {
   board.cancelMoveInput();
   study.reset();
   state.linkError = null;
-  board.setOrientation(COLOR.white);
+  orient(COLOR.white);
   showPosition(true);
 }
 
+let orientation = COLOR.white;
+let turning = false;
+
+async function orient(color) {
+  orientation = color;
+  if (turning) return;
+  // cm-chessboard ignores a second turn mid-redraw. Apply the latest request
+  // after the current one, including when leaving a puzzle immediately.
+  turning = true;
+  try {
+    while (board.getOrientation() !== orientation) await board.setOrientation(orientation);
+  } finally {
+    turning = false;
+  }
+}
+
 function flip() {
-  board.setOrientation(board.getOrientation() === COLOR.white ? COLOR.black : COLOR.white);
+  orient(orientation === COLOR.white ? COLOR.black : COLOR.white);
 }
 
 function syncBoard(animate) {
@@ -273,6 +299,15 @@ function setStatus(status) {
 }
 
 function render() {
+  if (drill) {
+    board.removeArrows();
+    board.removeMarkers(MARKER_TYPE.frame);
+    moveInput.disabled = $("play").disabled = !canPlay();
+    $("turn-dot").className = `turn-dot ${chess.turn() === "w" ? "white" : "black"}`;
+    $("turn-label").textContent = !drill.puzzle ? "Choose a game to practice" :
+      drill.puzzle.done ? "Line complete" : `${chess.turn() === "w" ? "White" : "Black"} to move`;
+    return;
+  }
   const cached = analysis.get(chess.fen());
   const entry = cached?.depth === state.depth ? cached : null;
   const gameOver = chess.isGameOver();
@@ -555,6 +590,25 @@ const desk = createDesk({
   render,
   seek: review,
   download,
+  practice(puzzle, attempt, color) {
+    if (!drill) {
+      stopAnalysis();
+      drill = { orientation };
+    }
+    board.cancelMoveInput();
+    drill.puzzle = puzzle;
+    drill.attempt = attempt;
+    if (color) orient(color === "w" ? COLOR.white : COLOR.black);
+    chess = puzzle?.chess ?? study.chess;
+    syncBoard(false);
+    render();
+  },
+  endPractice() {
+    orient(drill.orientation);
+    drill = null;
+    chess = study.chess;
+    showPosition(false);
+  },
   play(san) {
     study.play(san, { strict: true });
     showPosition(true);
@@ -587,7 +641,8 @@ const desk = createDesk({
 });
 const reviews = attachReview(desk);
 attachOpenings(desk);
-attachProgress(desk, reviews);
+const progress = attachProgress(desk, reviews);
+attachPuzzles(desk, progress);
 
 const boardImage = $("board").querySelector('svg[role="img"]');
 boardImage.setAttribute("aria-label", "Chess position");
