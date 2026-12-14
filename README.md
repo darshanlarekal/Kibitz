@@ -7,7 +7,8 @@
 
 <p align="center">
   <strong>A local chess coach for lichess and chess.com.</strong><br>
-  Ranked arrows, win odds, and human-like Maia engines. All on your machine.
+  <a href="https://darshanlarekal.github.io/Kibitz/"><strong>Open the coaching board</strong></a>
+  · Review a game, find missed moves and practice. No installation needed.
 </p>
 
 <p align="center">
@@ -56,6 +57,8 @@
 
 ## What you get
 
+- [Browser coaching](https://darshanlarekal.github.io/Kibitz/): full-game
+  review, personal puzzles, opening explorer, study plans and local progress.
 - Numbered arrows for the top 1 to 5 moves, with matching chips and three color presets.
 - Win odds and eval score in a draggable panel.
 - Stockfish Lite and Full, Maia 1 (1100 to 1900), and Maia 3 (5M, 23M, 79M).
@@ -599,9 +602,12 @@ instead of engine lines.
 
 ## Standalone coach board
 
-Open http://localhost:4173 after `npm start` for a local board with best-move
-arrows, move verdicts (Best, Good, Inaccuracy, Mistake, Blunder), an eval
-rail, and notation. It is separate from the browser extension.
+[Open the coaching board](https://darshanlarekal.github.io/Kibitz/), or use
+http://localhost:4173 after `npm start` from the current source. Choose
+**Try an example game** to start with a short checkmate. The board uses
+Stockfish Lite in a browser worker. No extension, local server, account or
+AI provider is needed on the hosted site. Maia engines and live overlays are
+not part of the website. See the [hosting and storage policy](PRIVACY.md).
 
 To open a line with its move history, try
 [1. e4 e5 2. Nf3](http://localhost:4173/?moves=e4,e5,Nf3). List the moves
@@ -750,10 +756,21 @@ and it also supports chess.com.
 - `THIRD_PARTY.md` - engine and asset licenses.
 - `coach.js` - in-page Stockfish worker for the no-install variant.
 - `app.js`, `index.html`, `styles.css`, `engine.js` - standalone coach board.
+- `training/` - reviews, openings, puzzles, progress and coaching on that board.
+- `scripts/build-site.mjs` - static GitHub Pages distribution.
 
 ---
 
 ## Development
+
+With Node and dependencies installed (`npm ci`), run `npm run build:site`
+and serve **only** `dist/site/` over HTTP. For example, run
+`python3 -m http.server 8080 --bind 127.0.0.1 --directory dist/site`
+and open http://127.0.0.1:8080/. Don't open `index.html` as a local file:
+module imports and the worker need a web origin. The **Coaching site**
+workflow builds and tests `main` and deploys its artifact through the
+`github-pages` environment. Set the Pages publishing source to GitHub
+Actions. The site does not include the server, extension or optional models.
 
 After changing the overlay or a driver:
 

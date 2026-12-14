@@ -39,6 +39,10 @@ or remote Kibitz service.
   Imported PGNs and analysis stay in your browser. Alternative lines open
   with the position in a URL fragment, which can appear in browser history.
   Older `?fen=` and `?moves=` links send the query to the hosting server.
+- The hosted board uses GitHub Pages. GitHub receives normal web requests
+  including your IP address. Project sites under `darshanlarekal.github.io`
+  share a browser origin and therefore local storage. Use the localhost
+  board for separate storage. The hosted site needs no local engine server.
 
 ## Browser permissions
 
