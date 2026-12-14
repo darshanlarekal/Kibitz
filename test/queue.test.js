@@ -24,10 +24,34 @@ async function startServer(t, env) {
       await delay(10, null, { signal });
     }
   }
-  return { hint, waitForQueue };
+
+  async function selectEngine(name) {
+    const headers = { "x-kibitz-client": "board" };
+    const res = await fetch(`${base}engine?name=${name}`, { headers, signal: AbortSignal.timeout(5000) });
+    return res.json();
+  }
+
+  async function engines() {
+    return (await fetch(`${base}engines`, { signal: AbortSignal.timeout(5000) })).json();
+  }
+  return { hint, waitForQueue, selectEngine, engines };
 }
 
 const mate = "moves=f3,e5,g4,Qh4%23";
+
+test("an engine that crashes after reporting ready falls back to lite", async (t) => {
+  const { hint, selectEngine, engines } = await startServer(t, { KIBITZ_TEST_CRASH_FULL: "1" });
+  assert.equal((await selectEngine("full")).switched, true);
+  for (let seq = 1; seq <= 3; seq++) {
+    assert.deepEqual(await hint("board", seq, "depth=6"), { cancelled: true });
+  }
+  const recovered = await hint("board", 4, "depth=6");
+  assert.equal(recovered.engine, "lite");
+  assert.equal(recovered.best.san, "e4");
+  const inventory = await engines();
+  assert.equal(inventory.current, "lite");
+  assert.equal(inventory.engines.find(({ id }) => id === "full").available, false);
+});
 
 test("a live engine closing its input cancels the hint and the replacement serves the next one", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "kibitz-stdin-"));
