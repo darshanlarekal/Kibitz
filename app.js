@@ -134,8 +134,7 @@ function playMove(from, to, promotion) {
 }
 
 function showPosition(animate) {
-  const last = study.current;
-  state.pending = last && !last.quality ? last : null;
+  state.pending = study.pendingAt(state.depth);
   syncBoard(animate);
   render();
   analyzePosition();
@@ -429,20 +428,20 @@ function appendMove(record, ply) {
   button.type = "button";
   button.className = "move-cell";
   button.dataset.ply = ply;
-  button.textContent = record.san;
-  const label = `${record.number}. ${record.color === "w" ? "White" : "Black"} ${record.san}`;
-  button.setAttribute("aria-label", label);
-  if (record.quality) showGrade(button, record);
+  renderMove(button, record);
   moves.lastElementChild.append(button);
 }
 
-function showGrade(button, record) {
+function renderMove(button, record) {
+  button.textContent = record.san;
+  const label = `${record.number}. ${record.color === "w" ? "White" : "Black"} ${record.san}`;
   const quality = QUALITY[record.quality];
+  button.setAttribute("aria-label", quality ? `${label}, ${quality.label}` : label);
+  if (!quality) return;
   const glyph = document.createElement("span");
   glyph.className = `move-glyph ${quality.tone}`;
   glyph.textContent = quality.glyph;
   button.append(glyph);
-  button.setAttribute("aria-label", `${button.getAttribute("aria-label")}, ${quality.label}`);
 }
 
 function renderMoves() {
@@ -471,7 +470,9 @@ function renderMoves() {
       moves.scrollTop = row.offsetTop + row.offsetHeight - moves.clientHeight;
     }
   }
-  if (current?.quality && !selected.querySelector(".move-glyph")) showGrade(selected, current);
+  if (current && Boolean(current.quality) !== Boolean(selected.querySelector(".move-glyph"))) {
+    renderMove(selected, current);
+  }
 }
 
 function renderMarkers(entry) {
@@ -552,8 +553,8 @@ $("hints-toggle").addEventListener("change", (event) => {
 
 $("depth").addEventListener("change", (event) => {
   state.depth = Number(event.target.value);
-  analysis.delete(chess.fen());
-  setStatus(state.status === "error" ? "error" : "ready");
+  state.pending = study.pendingAt(state.depth);
+  render();
   analyzePosition();
 });
 

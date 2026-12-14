@@ -73,6 +73,33 @@ test("seeking from an imported position restores castling, en passant, and promo
   }
 });
 
+test("changing depth refreshes only the viewed verdict and never exports a stale alternative", () => {
+  const study = new Study(new Chess());
+  assert.equal(study.pendingAt(8), null);
+  study.play("e4");
+  Object.assign(study.pendingAt(8), { quality: "best", enginePick: true, bestSan: "e4" });
+  study.play("f6");
+  Object.assign(study.pendingAt(8), { quality: "mistake", bestSan: "e5", loss: 1.04 });
+  assert.equal(study.pendingAt(8), null);
+  assert.match(studyPgn(undefined, study.log), /f6 \{Mistake\. Engine pick: e5\.\}/);
+
+  const pending = study.pendingAt(16);
+  assert.equal(pending, study.current);
+  assert.equal(pending.loss, null);
+  assert.equal(pending.bestSan, null);
+  assert.match(studyPgn(undefined, study.log), /e4 \{Best\.\} f6 \*/);
+  assert.equal(study.pendingAt(16), pending, "a failed search can be retried");
+  Object.assign(pending, { quality: "blunder", bestSan: "e6", loss: 2.5 });
+  study.seek(1);
+  assert.equal(study.pendingAt(16).enginePick, false);
+  study.seek(2);
+  assert.equal(study.pendingAt(16), null);
+  assert.match(studyPgn(undefined, study.log), /e4 f6 \{Blunder\. Engine pick: e6\.\} \*/);
+  study.pendingAt(12);
+  assert.equal(study.pendingAt(8), pending);
+  assert.match(studyPgn(undefined, study.log), /e4 f6 \*/);
+});
+
 test("jumping back and forward restores repetition without inventing a draw on a branch", () => {
   const chess = new Chess();
   const study = new Study(chess);
