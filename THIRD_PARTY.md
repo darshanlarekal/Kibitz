@@ -5,8 +5,12 @@ their own licenses.
 
 ## Engines
 
-Kibitz does not bundle engine binaries or model weights. The setup scripts
-download and build them on your machine, and they run as separate processes.
+The extension packages do not bundle engines. The setup scripts download
+and build local engines on your machine. The static coaching site distributes
+the unmodified Stockfish.js Lite single-threaded worker and WASM from the
+locked npm package under GPL-3.0. Its **Licenses and source** page links to
+the [corresponding source and build scripts](https://github.com/nmrugg/stockfish.js/tree/v19.0.1)
+and includes the license text. No optional Maia weights are distributed.
 
 | Component | Use | License | Upstream |
 | --- | --- | --- | --- |
@@ -33,6 +37,7 @@ Kibitz communicates with it over UCI as a separate process.
 | Asset | Source | License |
 | --- | --- | --- |
 | Knight icon in `assets/mark.svg` | Material Symbols `chess_knight`, Google | Apache-2.0 |
+| Board pieces, unmodified standard sprite via cm-chessboard | [Cburnett, Wikimedia](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 | Inter Display | Wordmark rendering | SIL OFL 1.1 |
 | Kibitz badge and wordmark | Original composition for this project | MIT |
 

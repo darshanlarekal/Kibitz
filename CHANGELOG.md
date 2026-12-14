@@ -3,6 +3,17 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- [Open the standalone board](https://darshanlarekal.github.io/Kibitz/) without installing the extension or a server.
+- Review a finished PGN with Stockfish, replay alternatives and practice
+  missed moves as personal puzzles.
+- Explore named openings and track accuracy and puzzle results in this browser.
+- Use a local study plan or request a separate AI explanation from your
+  chosen provider. AI is off by default.
+
 ## [0.10.0] - 2026-12-14
 
 The [release notes](docs/releases/0.10.0.md) include installation instructions

@@ -127,6 +127,8 @@ body {
   flex: 1;
   min-width: 0;
   aspect-ratio: 1;
+  /* The board's SVG resizes on the next animation frame after a rotation. */
+  overflow: clip;
 }
 
 /* Evaluation rail */
