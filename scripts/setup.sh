@@ -499,10 +499,6 @@ setup_maia3() {
     fail "Maia 3 setup did not finish cleanly."
     return 1
   fi
-  if ! "$py" -c 'import torch, maia3' >/dev/null 2>&1; then
-    fail "The Python environment cannot import torch and maia3."
-    return 1
-  fi
 
   local cache
   cache="$(du -sh "$ENG/maia3-hf" 2>/dev/null | awk '{ print $1 }')"

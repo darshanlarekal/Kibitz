@@ -99,6 +99,29 @@ test("re-running Maia 3 setup against a verified install is an offline no-op", l
   await assert.rejects(readFile(marker), { code: "ENOENT" });
 });
 
+test("a Maia 3 install that cannot import torch and maia3 is not marked ready", linux, async (t) => {
+  const { file, script, run } = await fixture(t);
+  await script("bin/uv", "exit 0");
+  await script("engines/maia3-venv/bin/python", `
+    if [ "$2" = "import torch, maia3" ]; then exit "$IMPORT_STATUS"; fi
+    printf '{"vcs_info":{"commit_id":"%s"}}' "$REVISION"`);
+  await mkdir(file("engines/maia3-hf"), { recursive: true });
+  await writeFile(file("engines/maia3-hf/maia3-5m.pt"), "model");
+  const marker = file("engines/maia3.ready");
+  const setup = (importStatus) => run(["bash", "scripts/setup-maia3.sh"], {
+    REVISION: "python-pin", IMPORT_STATUS: String(importStatus),
+  });
+
+  const broken = setup(1);
+  assert.equal(broken.status, 1, broken.stdout);
+  assert.match(broken.stderr, /The Python environment cannot import torch and maia3\./);
+  await assert.rejects(readFile(marker), { code: "ENOENT" });
+
+  const healthy = setup(0);
+  assert.equal(healthy.status, 0, healthy.stderr);
+  assert.equal(await readFile(marker, "utf8"), "");
+});
+
 test("a mismatched Maia 3 checkout or checkpoint never marks an install ready", linux, async (t) => {
   const { file, script, run } = await fixture(t);
   await script("bin/uv", 'case "$*" in *torch|*maia3.git@python-pin) exit 0;; *) exit 1;; esac');
