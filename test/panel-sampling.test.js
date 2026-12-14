@@ -12,13 +12,16 @@ class Element extends EventTarget {
   setAttribute(name, value) { this[name === "class" ? "className" : name] = value; }
   append(...children) { this.children.push(...children); }
   appendChild(child) { this.append(child); }
+  get firstChild() { return this.children[0]; }
+  removeChild(child) { this.children.splice(this.children.indexOf(child), 1); }
   replaceChildren(...children) { this.children = children; }
   get options() { return this.children; }
   add(option) { this.append(option); }
   querySelectorAll(selector) {
     const matches = [];
     for (const child of this.children) {
-      const match = selector === `#${child.id}` || selector === `.${child.className}`;
+      const match = selector === `#${child.id}` || selector === `.${child.className}` ||
+        selector === `${child.tagName}.${child.className}` || selector === child.tagName;
       if (match) matches.push(child);
       matches.push(...child.querySelectorAll(selector));
     }
@@ -43,7 +46,8 @@ async function mount(script, selector, storage) {
     chrome: { storage },
     document: {
       body, head: new Element(), addEventListener() {}, getElementById: () => null,
-      createElement: () => new Element(), createElementNS: () => new Element(),
+      createElement: () => new Element(),
+      createElementNS: (_namespace, tagName) => Object.assign(new Element(), { tagName }),
       querySelectorAll: (query) => query === selector ? [board] : [],
       querySelector: (query) => body.querySelector(query),
     },
@@ -63,6 +67,9 @@ async function mount(script, selector, storage) {
     temp: control("temp"), topP: control("topp"),
     tempRow: control("temp-row"), topPRow: control("topp-row"),
     engine: body.querySelector("#kibitz-engine"),
+    palette: body.querySelector("#kibitz-palette"),
+    svg: body.querySelector("svg.kibitz-overlay"),
+    overlay: env.__kibitzOverlay,
   };
 }
 
@@ -117,6 +124,62 @@ for (const [site, script, selector] of [
     assert.equal(topP.title, "");
   });
 }
+
+function contrast(a, b) {
+  function luminance(hex) {
+    const [r, g, blue] = hex.slice(1).match(/../g).map((pair) => parseInt(pair, 16) / 255)
+      .map((x) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * blue;
+  }
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+test("all five ranks repaint in both open panels and stay legible without another hint", async () => {
+  const storage = sharedSettings();
+  const lichess = await mount("../overlay.js", "cg-board", storage);
+  const chesscom = await mount("../extension/chesscom-overlay.js", "wc-chess-board, chess-board", storage);
+  const hint = { lines: ["e2e4", "d2d4", "g1f3", "c2c4", "b2b3"].map((uci) => ({ uci })) };
+  for (const board of [lichess, chesscom]) {
+    board.overlay.draw(hint);
+    assert.equal(board.palette.value, "classic");
+  }
+
+  const palettes = new Set();
+  for (const [source, preset] of [[lichess, "high"], [chesscom, "cb"], [lichess, "classic"]]) {
+    source.palette.select(preset);
+    assert.equal(storage.config.palette, preset);
+    const colors = [lichess, chesscom].map(({ svg, palette }) => {
+      assert.equal(palette.value, preset);
+      const discs = svg.querySelectorAll("circle");
+      const badges = svg.children.filter((node) => node.tagName === "text");
+      const chips = svg.querySelectorAll("g");
+      assert.equal(discs.length, 5);
+      assert.equal(new Set(discs.map((disc) => disc.fill)).size, 5);
+      for (const [index, disc] of discs.entries()) {
+        const rect = chips[index].querySelector("rect");
+        const number = chips[index].querySelector("tspan");
+        assert.equal(badges[index].textContent, String(index + 1));
+        assert.equal(number.textContent, badges[index].textContent);
+        assert.ok(contrast(badges[index].fill, disc.fill) >= 4.5, `${preset} badge ${index + 1}`);
+        assert.ok(contrast(number.fill, rect.fill) >= 4.5, `${preset} chip ${index + 1}`);
+      }
+      return discs.map((disc) => disc.fill).join();
+    });
+    assert.equal(colors[0], colors[1]);
+    palettes.add(colors[0]);
+  }
+  assert.equal(palettes.size, 3);
+  chesscom.overlay.clear();
+  lichess.palette.select("cb");
+  assert.equal(chesscom.svg.children.length, 0);
+  const reopened = await mount("../overlay.js", "cg-board", storage);
+  assert.equal(reopened.palette.value, "cb");
+  storage.local.set({ "kibitz.config": { ...storage.config, palette: "__proto__" } });
+  assert.equal(reopened.palette.value, "classic");
+  assert.equal(lichess.svg.querySelector("circle").fill, "#94c74e");
+});
 
 test("open boards receive popup and other board changes without a reload", async () => {
   const storage = sharedSettings();
