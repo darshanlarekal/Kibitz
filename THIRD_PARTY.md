@@ -25,6 +25,7 @@ Kibitz communicates with it over UCI as a separate process.
 | --- | --- | --- |
 | chess.js | Move generation and FEN handling | BSD-2-Clause |
 | cm-chessboard | Standalone coach board | MIT |
+| [Lichess chess openings](https://github.com/lichess-org/chess-openings/tree/48a8c0e733facfdc9a3723fe882e51ec28014074) | Named positions and main lines | [CC0 1.0](training/openings-LICENSE.txt) |
 | Node.js | Local server runtime | MIT |
 
 ## Brand assets

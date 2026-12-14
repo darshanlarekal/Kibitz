@@ -8,6 +8,7 @@ import { QUALITY, Study, studyPgn } from "./study.js";
 import { createDesk } from "./training/desk.js";
 import { attachReview } from "./training/review-panel.js";
 import { whiteChance } from "./training/review.js";
+import { attachOpenings } from "./training/openings-panel.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -553,6 +554,10 @@ const desk = createDesk({
   render,
   seek: review,
   download,
+  play(san) {
+    study.play(san, { strict: true });
+    showPosition(true);
+  },
   load(next, depth = state.depth) {
     stopAnalysis();
     board.cancelMoveInput();
@@ -580,6 +585,7 @@ const desk = createDesk({
   stopAnalysis,
 });
 attachReview(desk);
+attachOpenings(desk);
 
 const boardImage = $("board").querySelector('svg[role="img"]');
 boardImage.setAttribute("aria-label", "Chess position");
