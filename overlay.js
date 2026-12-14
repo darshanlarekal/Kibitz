@@ -1078,6 +1078,7 @@
     const copyFenButton = make("button", "kibitz-btn", "Copy FEN");
     copyFenButton.type = "button";
     copyFenButton.id = "kibitz-copy-fen";
+    copyFenButton.setAttribute("aria-live", "polite");
     const analysisAnchor = make("a", "kibitz-btn", "Open analysis");
     analysisAnchor.id = "kibitz-open-analysis";
     analysisAnchor.href = "https://lichess.org/analysis";
@@ -1160,14 +1161,19 @@
       copyFenBtn.disabled = !fen;
       analysisLink.href = analysisUrl(fen);
     };
-    copyFenBtn.addEventListener("click", () => {
+    copyFenBtn.addEventListener("click", async () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.();
-      if (!fen) return;
-      navigator.clipboard?.writeText(fen).then(() => {
+      if (!fen || copyFenBtn.hasAttribute("aria-disabled")) return;
+      copyFenBtn.setAttribute("aria-disabled", "true");
+      try {
+        await navigator.clipboard.writeText(fen);
         copyFenBtn.textContent = "Copied";
-        clearTimeout(copyTimer);
-        copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
-      }).catch(() => {});
+      } catch {
+        copyFenBtn.textContent = "Copy failed";
+      }
+      copyFenBtn.removeAttribute("aria-disabled");
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
     });
     analysisLink.addEventListener("pointerdown", syncPositionActions);
     analysisLink.addEventListener("focus", syncPositionActions);

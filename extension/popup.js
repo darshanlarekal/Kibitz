@@ -66,8 +66,7 @@ import { diagnostics } from "./diagnostics.js";
   let config = { ...DEFAULTS };
   let healthTimer = null;
   let ensuring = null;
-  let activeFen = null;
-  let activeColor = null;
+  let positionRead = 0;
   let copyTimer = null;
   let notInstalledNote = "";
   let lastEnsureAt = 0;
@@ -99,7 +98,7 @@ import { diagnostics } from "./diagnostics.js";
     const query = side ? `?color=${side}` : "";
     return fen
       ? `https://lichess.org/analysis/${fen.replace(/ /g, "_")}${query}`
-      : `https://lichess.org/analysis${query}`;
+      : "https://lichess.org/analysis";
   }
 
   // chrome.storage is callback-based in Firefox and promise-based in newer
@@ -459,19 +458,22 @@ import { diagnostics } from "./diagnostics.js";
     }
     if (copyFenBtn) {
       copyFenBtn.addEventListener("click", () => {
-        readActiveFen((res) => {
-          const fen = res?.fen || activeFen;
-          if (!fen) {
-            copyFenBtn.textContent = "No FEN";
-            clearTimeout(copyTimer);
-            copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
-            return;
+        if (copyFenBtn.hasAttribute("aria-disabled")) return;
+        copyFenBtn.setAttribute("aria-disabled", "true");
+        readActiveFen(async (fen) => {
+          let label = "No FEN";
+          if (fen) {
+            try {
+              await navigator.clipboard.writeText(fen);
+              label = "Copied";
+            } catch {
+              label = "Copy failed";
+            }
           }
-          navigator.clipboard?.writeText(fen).then(() => {
-            copyFenBtn.textContent = "Copied";
-            clearTimeout(copyTimer);
-            copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
-          }).catch(() => {});
+          copyFenBtn.removeAttribute("aria-disabled");
+          copyFenBtn.textContent = label;
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(() => { copyFenBtn.textContent = "Copy FEN"; }, 1500);
         });
       });
     }
@@ -479,11 +481,7 @@ import { diagnostics } from "./diagnostics.js";
       openAnalysisLink.addEventListener("click", (event) => {
         if (!globalThis.chrome?.tabs?.create) return;
         event.preventDefault();
-        readActiveFen((res) => {
-          const fen = res?.fen || activeFen;
-          const color = res?.color || activeColor;
-          globalThis.chrome.tabs.create({ url: analysisHref(fen, color) });
-        });
+        readActiveFen((_fen, url) => chrome.tabs.create({ url }));
       });
     }
     if (storage && globalThis.chrome?.storage?.onChanged) {
@@ -498,14 +496,6 @@ import { diagnostics } from "./diagnostics.js";
         }
       });
     }
-  }
-
-  function applyActiveFen(res) {
-    if (!res?.fen) return;
-    activeFen = res.fen;
-    activeColor = res.color || null;
-    if (copyFenBtn) copyFenBtn.disabled = false;
-    if (openAnalysisLink) openAnalysisLink.href = analysisHref(activeFen, activeColor);
   }
 
   function messageActiveTab(message, callback) {
@@ -526,14 +516,13 @@ import { diagnostics } from "./diagnostics.js";
   }
 
   function readActiveFen(callback) {
+    const read = ++positionRead;
     messageActiveTab({ type: "kibitz:getFen" }, (res) => {
-      applyActiveFen(res);
-      callback(res);
+      const url = analysisHref(res?.fen, res?.color);
+      // An initial read can finish after the user's click. Never put its older URL back.
+      if (openAnalysisLink && read === positionRead) openAnalysisLink.href = url;
+      callback?.(res?.fen, url);
     });
-  }
-
-  function loadActiveFen() {
-    readActiveFen(() => {});
   }
 
   async function init() {
@@ -542,7 +531,7 @@ import { diagnostics } from "./diagnostics.js";
     bind();
     refreshSiteAccess();
     if (copyFenBtn) copyFenBtn.disabled = false;
-    loadActiveFen();
+    readActiveFen();
     await loadEngines();
     const data = await refreshHealth();
     if (data && (data.engine !== config.engine || !data.ready)) {
