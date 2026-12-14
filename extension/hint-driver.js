@@ -27,7 +27,7 @@
     let lastPositionKey = "";
     let lastBoardSignature = "";
     let lastEngine = "";
-    let engineMissing = "";
+    let engineRetryAt = 0;
     let invalidKey = "";
     let invalidCount = 0;
     let noPositionCount = 0;
@@ -151,7 +151,7 @@
     }
 
     async function syncEngine(engine, id) {
-      if (engine === lastEngine) return engineMissing !== engine;
+      if (engine === lastEngine) return !engineRetryAt;
       try {
         const response = await globalThis.__kibitzFetch(`/api/engine?name=${encodeURIComponent(engine)}`, {
           client: CLIENT,
@@ -160,7 +160,7 @@
         if (response.ok && id === generation) {
           const { available } = JSON.parse(response.body);
           lastEngine = engine;
-          engineMissing = available ? "" : engine;
+          engineRetryAt = available ? 0 : performance.now() + 2000;
           return available;
         }
       } catch {
@@ -364,7 +364,11 @@
         syncLineAction();
       }
       lastAppearance = appearance;
-      if (key === lastKey) return;
+      // Let the first visible tick after installation or restart retry even on
+      // an unchanged board. Moves and resampling cannot shorten this cooldown.
+      if (engine === lastEngine && engineRetryAt && performance.now() >= engineRetryAt) {
+        lastEngine = "";
+      } else if (key === lastKey) return;
       lastKey = key;
       lineReady = false;
       syncLineAction();
