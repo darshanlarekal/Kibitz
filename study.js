@@ -31,6 +31,15 @@ export class Study {
     this.ply++;
   }
 
+  pendingAt(depth) {
+    const record = this.current;
+    if (!record || (record.quality && record.depth === depth)) return null;
+    record.depth = depth;
+    record.quality = record.loss = record.bestSan = null;
+    record.enginePick = false;
+    return record;
+  }
+
   seek(ply) {
     if (!Number.isInteger(ply) || ply < 0 || ply > this.log.length || ply === this.ply) return false;
     // Loading a FEN snapshot here would lose the game's repetition history.
