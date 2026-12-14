@@ -1,4 +1,4 @@
-import { QUALITY } from "../study.js";
+import { PGN_RESULTS, QUALITY } from "../study.js";
 
 const STORAGE_KEY = "kibitz.progress.v1";
 const MAX_ENTRIES = 30;
@@ -34,7 +34,10 @@ function cleanReport(source) {
     return { ply, number, from, to, promotion, san, lan, before, color, quality, loss, bestSan, depth: item.depth,
       bestUci, enginePick, pv: pv.slice(), playedPv: playedPv.slice(), beforeEval, afterEval, accuracy, missed };
   }
-  return { depth, startFen, items: items.map(cleanMove), sides: { w: cleanSide(sides.w), b: cleanSide(sides.b) } };
+  const moves = items.map(cleanMove);
+  const result = items.at(-1)?.result;
+  if (PGN_RESULTS.includes(result) && result !== "*") moves.at(-1).result = result;
+  return { depth, startFen, items: moves, sides: { w: cleanSide(sides.w), b: cleanSide(sides.b) } };
 }
 
 function sameGame(a, b) {

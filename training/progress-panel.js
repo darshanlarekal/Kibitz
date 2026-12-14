@@ -34,6 +34,7 @@ export function attachProgress(desk, reviews) {
         if (item.before !== next.chess.fen() || next.chess.isGameOver()) throw new Error("Inconsistent move history");
         next.play(item.san, { strict: true });
         if (next.current.lan !== item.lan || item.san === "--") throw new Error("Invalid move");
+        if (item.result) next.current.result = item.result;
       }
     } catch {
       desk.show("progress");

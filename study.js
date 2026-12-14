@@ -9,6 +9,14 @@ export const QUALITY = {
   blunder: { label: "Blunder", glyph: "??", tone: "blunder" },
 };
 
+export const PGN_RESULTS = Object.freeze(["1/2-1/2", "1-0", "0-1", "*"]);
+
+export function boardResult(chess) {
+  if (chess.isCheckmate()) return chess.turn() === "w" ? "0-1" : "1-0";
+  if (chess.isDraw()) return "1/2-1/2";
+  return null;
+}
+
 export class Study {
   log = [];
   ply = 0;
@@ -54,6 +62,8 @@ export class Study {
     const { from, to, promotion, lan, san, before, color } = this.chess.move(input, options);
     // Validate first. An illegal move or replaying the same move must not erase the continuation.
     if (this.log[this.ply]?.lan !== lan) {
+      // A resignation or agreed draw belongs only to the original end of the line.
+      if (this.current?.result) delete this.current.result;
       this.log.length = this.ply;
       this.log.push({ number, from, to, promotion, lan, san, before, color, quality: null, loss: null, bestSan: null });
     }
@@ -131,8 +141,8 @@ export function studyPgn(startFen, log, ply = log.length) {
   }
 
   game.setHeader("Event", "Kibitz study");
-  if (game.isCheckmate()) game.setHeader("Result", game.turn() === "w" ? "0-1" : "1-0");
-  else if (game.isDraw()) game.setHeader("Result", "1/2-1/2");
+  const result = boardResult(game) ?? (ply === log.length ? log.at(-1)?.result : null);
+  if (result) game.setHeader("Result", result);
 
   // chess.js 1.4's maxWidth can join a move to the next number ("Nc62.").
   // Wrap the unbroken token stream instead, keeping each coach comment together.

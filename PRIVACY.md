@@ -16,7 +16,8 @@ or remote Kibitz service.
 - On the standalone board, **Save this review in this browser** is checked by
   default. Uncheck it to skip history. **Progress** keeps up to 30 reviewed
   games in local storage, including the side you played, positions, moves,
-  date, opening, scores and puzzle results. It doesn't store PGN headers or comments.
+  date, opening, game result, scores and puzzle results. It doesn't store
+  the original PGN headers, player names or comments.
   Remove a single game or clear the history in **Progress**. This does not
   reset the current board. The example is not saved by default.
 
