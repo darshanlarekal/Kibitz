@@ -3,7 +3,7 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.10.1]
 
 ### Added
 
@@ -13,6 +13,22 @@ All notable changes to Kibitz are documented here. The project follows
 - Explore named openings and track accuracy and puzzle results in this browser.
 - Use a local study plan or request a separate AI explanation from your
   chosen provider. AI is off by default.
+- Open a study link with move history or launch Review, Puzzles and Coach
+  from the home screen on supported browsers.
+- Choose high-contrast or color-blind safe arrows on Lichess and Chess.com.
+
+### Fixed
+
+- Give forced mate priority over material when grading moves. Recalculate
+  the selected move's grade and annotation after a depth change.
+- Accept castling written with zeros and preserve resignations and agreed
+  draws in complete PGN exports.
+- Keep older tabs from overwriting newer reviews or undoing deletions.
+- Report stalled Stockfish searches and resume extension hints after an
+  engine install or restart.
+- Copy and open the current board position rather than a stale one. Report
+  failed clipboard writes and keep engine controls within narrow boards.
+- Keep verified Maia 3 installations available offline.
 
 ## [0.10.0] - 2026-12-14
 
@@ -219,6 +235,7 @@ with Stockfish, Maia 1, and Maia 3 running on the user's machine.
 - Signed Firefox XPI: `0.9.2`.
 - LLM coaching with memory and study guides: `0.10.0`.
 
+[0.10.1]: docs/releases/0.10.1.md
 [0.10.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.10.0
 [0.9.2]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2
 [0.9.1]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.1
