@@ -133,6 +133,16 @@ function scheduleRestart() {
   }, delay);
 }
 
+function resetEngineFailures() {
+  // A restart that only reaches readiness can still crash on the first search.
+  // Keep the failure streak, timeout flag and backoff until a real bestmove
+  // arrives or the engine is switched.
+  searchTimedOut = false;
+  engineFailures = 0;
+  firstFailureAt = 0;
+  restartDelay = 1000;
+}
+
 function failEngine() {
   const failedProcess = engineProcess;
   engineProcess = null;
@@ -156,10 +166,7 @@ function failEngine() {
     brokenEngines.add(engineKind);
     console.error(`engine ${engineKind} failed ${engineFailures} times - falling back to lite`);
     engineKind = "lite";
-    searchTimedOut = false;
-    engineFailures = 0;
-    firstFailureAt = 0;
-    restartDelay = 1000;
+    resetEngineFailures();
   }
   if (engineSearch) {
     clearTimeout(engineSearch.timer);
@@ -284,10 +291,7 @@ function switchEngine(kind) {
   }
   console.log(`switching engine to ${kind}`);
   engineKind = kind;
-  searchTimedOut = false;
-  engineFailures = 0;
-  firstFailureAt = 0;
-  restartDelay = 1000;
+  resetEngineFailures();
   modelLoaded = false;
   maiaWarmup = false;
   const proc = engineProcess;
@@ -365,11 +369,6 @@ function onEngineLine(rawLine) {
   if (line === "readyok") {
     engineReady = true;
     clearTimeout(readyTimer);
-    if (!isMaia(engineKind) && !isMaia3(engineKind)) {
-      engineFailures = 0;
-      firstFailureAt = 0;
-      restartDelay = 1000;
-    }
     if ((isMaia(engineKind) || isMaia3(engineKind)) && !modelLoaded) {
       // Both loaders answer readyok before the network/model is ready. Run
       // one search and discard it so the first real hint is stable.
@@ -402,9 +401,6 @@ function onEngineLine(rawLine) {
     if (maiaWarmup) {
       maiaWarmup = false;
       modelLoaded = true;
-      engineFailures = 0;
-      firstFailureAt = 0;
-      restartDelay = 1000;
       clearTimeout(warmupTimer);
       drainEngine();
       return;
@@ -422,7 +418,7 @@ function onEngineLine(rawLine) {
           .map(([rank, slot]) => ({ rank: Number(rank), ...slot }))
           .sort((a, b) => a.rank - b.rank);
         const valid = uci && uci !== "(none)" && uci !== "0000";
-        if (valid) searchTimedOut = false;
+        if (valid) resetEngineFailures();
         search.resolve(valid ? { uci, lines } : null);
       }
     }

@@ -1,6 +1,11 @@
 // Preload only in the test server. Shallow searches finish; deeper searches wait for stop.
 if (require.main !== module) {
-  require("stockfish").findEngine = () => __filename;
+  const path = require("node:path");
+  // A crashing Full build contrasts with the healthy Lite build in one server.
+  const full = process.env.KIBITZ_TEST_CRASH_FULL
+    ? path.join(__dirname, "crash-engine.cjs")
+    : __filename;
+  require("stockfish").findEngine = (build) => (build === "single" ? full : __filename);
 } else {
   const fs = require("node:fs");
   const marker = process.env.KIBITZ_TEST_CLOSE_STDIN;
