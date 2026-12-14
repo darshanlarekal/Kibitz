@@ -3,22 +3,50 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { distDir, readProject } from "./package-utils.mjs";
+import { FIREFOX_GECKO_ID, distDir, readProject } from "./package-utils.mjs";
 
 const options = process.argv.slice(2);
 if (options.some((option) => option !== "--signed" && option !== "--verify")) {
   throw new Error("Usage: node scripts/checksums.mjs [--signed] [--verify]");
 }
+const signed = options.includes("--signed");
 const { manifest } = await readProject();
 const version = manifest.version;
-const browserPackages = [
-  `kibitz-chromium-${version}.zip`,
-  `kibitz-firefox-${version}.${options.includes("--signed") ? "xpi" : "zip"}`,
-];
+const chromiumPackage = `kibitz-chromium-${version}.zip`;
+const firefoxPackage = `kibitz-firefox-${version}.${signed ? "xpi" : "zip"}`;
+const browserPackages = [chromiumPackage, firefoxPackage];
 const digests = new Map();
 for (const name of browserPackages) {
   const data = await readFile(path.join(distDir, name));
   digests.set(name, createHash("sha256").update(data).digest("hex"));
+}
+
+function verifyPackageIdentity(name) {
+  const archive = path.join(distDir, name);
+  const raw = execFileSync("unzip", ["-p", archive, "manifest.json"], { encoding: "utf8" });
+  const metadata = JSON.parse(raw);
+  if (metadata.name !== manifest.name) throw new Error(`${name} is not a ${manifest.name} package`);
+  if (metadata.version !== version) {
+    throw new Error(`${name} contains version ${metadata.version ?? "unknown"}, expected ${version}`);
+  }
+  const { background, browser_specific_settings: settings } = metadata;
+  if (name === chromiumPackage) {
+    if (background?.service_worker !== manifest.background.service_worker || background.scripts || settings?.gecko) {
+      throw new Error(`${name} is not a Chromium package`);
+    }
+    return;
+  }
+  if (!Array.isArray(background?.scripts) || !background.scripts.includes("background.js") || background.service_worker) {
+    throw new Error(`${name} is not a Firefox package`);
+  }
+  if (settings?.gecko?.id !== FIREFOX_GECKO_ID) throw new Error(`${name} is not the Kibitz Firefox package`);
+  if (!signed) return;
+
+  // Check the AMO archive layout. Firefox verifies the actual signature at install time.
+  const entries = execFileSync("unzip", ["-Z1", archive], { encoding: "utf8" }).split(/\r?\n/);
+  const pkcs7 = ["manifest.mf", "mozilla.sf", "mozilla.rsa"].every(file => entries.includes(`META-INF/${file}`));
+  const cose = entries.includes("META-INF/cose.manifest") && entries.includes("META-INF/cose.sig");
+  if (!pkcs7 && !cose) throw new Error(`${name} has no complete AMO signature entries`);
 }
 
 const output = path.join(distDir, "SHA256SUMS.txt");
@@ -33,6 +61,7 @@ if (options.includes("--verify")) {
   if (remaining.size) throw new Error(`Missing checksum entries: ${[...remaining].join(", ")}`);
   for (const name of browserPackages) {
     execFileSync("unzip", ["-tq", path.join(distDir, name)], { stdio: "inherit" });
+    verifyPackageIdentity(name);
   }
   console.log("Release assets verified.");
 } else {
