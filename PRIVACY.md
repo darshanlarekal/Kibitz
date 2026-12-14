@@ -48,15 +48,27 @@ or remote Kibitz service.
 - Firefox may ask for site access. The popup can request it if it was not
   granted during installation.
 
-## Future features
+## Coaching
 
-Optional LLM coaching is planned for a later release. If it ships, it will be
-off by default, require an explicit opt-in, use a local provider by default,
-and disclose exactly what leaves the machine before any request is made.
+The local plan works without an AI provider. **Coach → Player profile and
+memory** lets you inspect, edit or delete your rating, goal and guidelines
+in local storage. **Progress** manages review history separately. Localhost
+and other hosts have separate browser storage.
+
+**Ask an AI coach** is off by default. Each request needs your consent.
+Your browser sends the chosen model, saved profile and up to three games'
+side, opening, counts, accuracy and up to three key lines with evaluations
+per game to the selected endpoint. This excludes headers, PGNs, FENs,
+comments, usernames, dates and internal IDs. Don't type identifying details
+in your profile. The optional key goes in the authorization header, not in
+local storage or a URL. Kibitz clears the key field after submission and on
+leaving Coach, does not follow redirects and does not save provider replies.
+A remote provider can log requests, retain data, and charge you according to
+its terms. Cancelling the wait cannot retract a request already received.
 
 ## Contact
 
 Questions or concerns: open an issue at
 https://github.com/darshanlarekal/Kibitz/issues.
 
-Effective date: 2026-12-07.
+Effective date: 2026-12-14.

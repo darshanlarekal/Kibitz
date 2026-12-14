@@ -11,6 +11,7 @@ import { whiteChance } from "./training/review.js";
 import { attachOpenings } from "./training/openings-panel.js";
 import { attachProgress } from "./training/progress-panel.js";
 import { attachPuzzles } from "./training/puzzle-panel.js";
+import { attachMentor } from "./training/mentor-panel.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -643,6 +644,8 @@ const reviews = attachReview(desk);
 attachOpenings(desk);
 const progress = attachProgress(desk, reviews);
 attachPuzzles(desk, progress);
+attachMentor(desk, progress);
+if (location.hash === "#coach") desk.show("coach");
 
 const boardImage = $("board").querySelector('svg[role="img"]');
 boardImage.setAttribute("aria-label", "Chess position");
