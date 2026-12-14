@@ -609,6 +609,14 @@ Stockfish Lite in a browser worker. No extension, local server, account or
 AI provider is needed on the hosted site. Maia engines and live overlays are
 not part of the website. See the [hosting and storage policy](PRIVACY.md).
 
+For quicker access, choose **Install** or **Add to Home Screen** in your
+browser. The Kibitz icon opens a fresh board. On platforms that support
+app shortcuts, open the icon’s menu for game review, puzzles or your study
+plan. The site still needs a connection to load. You can also bookmark
+[Review](https://darshanlarekal.github.io/Kibitz/#review),
+[Puzzles](https://darshanlarekal.github.io/Kibitz/#puzzles) or
+[Coach](https://darshanlarekal.github.io/Kibitz/#coach).
+
 To open a line with its move history, try
 [1. e4 e5 2. Nf3](http://localhost:4173/?moves=e4,e5,Nf3). List the moves
 in algebraic notation, separated by commas, without move numbers. Encode

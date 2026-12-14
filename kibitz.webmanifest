@@ -1,0 +1,19 @@
+{
+  "name": "Kibitz",
+  "short_name": "Kibitz",
+  "description": "Review chess games, practice missed moves and plan your next study session.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14110c",
+  "theme_color": "#14110c",
+  "icons": [
+    { "src": "./assets/kibitz-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./assets/kibitz-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "Review a game", "url": "./#review" },
+    { "name": "Practice puzzles", "url": "./#puzzles" },
+    { "name": "Study plan", "url": "./#coach" }
+  ]
+}

@@ -7,6 +7,7 @@ const board = "node_modules/cm-chessboard";
 const engine = "node_modules/stockfish/bin/stockfish-19-lite-single";
 const files = [
   "index.html", "styles.css", "app.js", "engine.js", "study.js", "hint.js", "assets/mark.svg",
+  "kibitz.webmanifest", "assets/kibitz-192.png", "assets/kibitz-512.png", "assets/apple-touch-icon.png",
   "node_modules/chess.js/dist/esm/chess.js", `${engine}.js`, `${engine}.wasm`,
   ...["chessboard.css", "pieces/standard.svg", "extensions/promotion-dialog/promotion-dialog.css",
     "extensions/arrows/arrows.css", "extensions/arrows/arrows.svg", "extensions/markers/markers.css",
