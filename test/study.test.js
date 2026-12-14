@@ -102,6 +102,27 @@ function roundTrip(fen, log, result) {
   return { pgn, imported };
 }
 
+test("zero-ply exports preserve the starting position and result without the continuation", () => {
+  roundTrip(undefined, [], "*");
+  roundTrip("7k/6Q1/6K1/8/8/8/8/8 b - - 0 30", [], "1-0");
+  roundTrip("7k/8/6K1/8/8/8/8/8 b - - 0 30", [], "1/2-1/2");
+
+  const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 37";
+  const study = new Study(new Chess(fen));
+  study.play("e5");
+  study.current.quality = "best";
+  study.seek(0);
+  const pgn = studyPgn(fen, study.log, study.ply);
+  assert.match(pgn, /\n\n\*\n$/);
+  const imported = new Chess();
+  imported.loadPgn(pgn, { strict: true });
+  assert.equal(imported.fen(), fen);
+  assert.deepEqual(imported.history(), []);
+  assert.deepEqual(imported.getComments(), []);
+  study.seek(1);
+  assert.equal(study.current.quality, "best");
+});
+
 test("a study starting on Black's 37th move preserves its setup, alternatives and castling", () => {
   const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 37";
   const log = ["e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "O-O"].map((san) => (
