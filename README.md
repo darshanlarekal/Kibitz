@@ -481,7 +481,9 @@ does not suggest castling.
   adjacent kings and a side that just moved still in check.
 - A crashed engine is restarted automatically, and a hung search is stopped
   by a watchdog.
-- Hint responses are cached by the browser and the server.
+- The server reuses results for the same position, engine and settings.
+  Browsers don't cache hint responses, so each request uses the current
+  engine and can cancel older work. Maia 3 samples are never cached.
 
 The server binds `127.0.0.1` only. Model downloads during setup come from
 GitHub and Hugging Face. Engine analysis runs locally. See [Privacy](#privacy)
