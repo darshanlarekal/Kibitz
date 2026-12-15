@@ -705,6 +705,20 @@ select {
   font-size: 0.78rem;
 }
 
+.offline-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.offline-ready::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+}
+
 /* Responsive */
 
 @media (max-width: 840px) {

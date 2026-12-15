@@ -12,6 +12,7 @@ import { attachOpenings } from "./training/openings-panel.js";
 import { attachProgress } from "./training/progress-panel.js";
 import { attachPuzzles } from "./training/puzzle-panel.js";
 import { attachMentor } from "./training/mentor-panel.js";
+import { attachPlay } from "./training/play-panel.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,6 +23,7 @@ const params = location.hash.startsWith("#?") ? location.hash.slice(2) : locatio
 let { study, error } = Study.fromLink(new URLSearchParams(params));
 let chess = study.chess;
 let drill;
+let playControl = null;
 const engine = new Engine(ENGINE_URL);
 
 // fen -> { whiteCp | whiteMate, bestUci }
@@ -66,6 +68,7 @@ board.enableMoveInput((event) => {
       return true;
     }
     case INPUT_EVENT_TYPE.validateMoveInput: {
+      if (!canPlay()) return false;
       const candidates = chess
         .moves({ square: event.squareFrom, verbose: true })
         .filter((move) => move.to === event.squareTo);
@@ -125,6 +128,7 @@ $("move-form").addEventListener("submit", (event) => {
 /* Game flow */
 
 function canPlay() {
+  if (playControl && !playControl.canMove?.()) return false;
   return desk.playable && (drill ? drill.puzzle && !drill.puzzle.done : !chess.isGameOver());
 }
 
@@ -136,6 +140,7 @@ function playMove(from, to, promotion) {
   }
   study.play({ from, to, promotion });
   showPosition(true);
+  playControl?.afterMove?.();
 }
 
 function showPosition(animate) {
@@ -158,6 +163,11 @@ async function evaluate(fen, depth, token) {
   return entry;
 }
 
+function cachedEntry(fen, depth = state.depth) {
+  const cached = analysis.get(fen);
+  return cached?.depth === depth ? cached : null;
+}
+
 async function analyzePosition() {
   const token = ++state.token;
   const fen = chess.fen();
@@ -166,6 +176,8 @@ async function analyzePosition() {
   const pending = state.pending;
   if (terminal && !pending) {
     setStatus("finished");
+    playControl?.afterAnalysis?.({ fen, entry: cachedEntry(fen, depth), gameOver: true });
+    if (token !== state.token) return;
     render();
     return;
   }
@@ -184,16 +196,23 @@ async function analyzePosition() {
     }
     state.everAnalyzed = true;
     setStatus(terminal ? "finished" : "ready");
+    playControl?.afterAnalysis?.({
+      fen,
+      entry: terminal ? cachedEntry(fen, depth) : after,
+      gameOver: terminal,
+    });
+    if (token !== state.token) return;
   } catch {
     if (token !== state.token) return;
     state.pending = null;
     setStatus("error");
+    playControl?.onEngineError?.();
   }
   render();
 }
 
 function review(ply) {
-  if (drill || desk.busy || board.isPromotionDialogShown() || !study.seek(ply)) return;
+  if (playControl || drill || desk.busy || board.isPromotionDialogShown() || !study.seek(ply)) return;
   const focus = document.activeElement;
   board.cancelMoveInput();
   showPosition(false);
@@ -202,11 +221,19 @@ function review(ply) {
 }
 
 function undo() {
+  if (playControl?.undo) {
+    playControl.undo();
+    return;
+  }
   review(study.ply - 1);
 }
 
 function newGame() {
   if (board.isPromotionDialogShown()) return;
+  if (playControl?.newGame) {
+    playControl.newGame();
+    return;
+  }
   desk.show("board");
   board.cancelMoveInput();
   study.reset();
@@ -309,14 +336,13 @@ function render() {
       drill.puzzle.done ? "Line complete" : `${chess.turn() === "w" ? "White" : "Black"} to move`;
     return;
   }
-  const cached = analysis.get(chess.fen());
-  const entry = cached?.depth === state.depth ? cached : null;
+  const entry = cachedEntry(chess.fen());
   const gameOver = chess.isGameOver();
 
   $("turn-dot").className = "turn-dot" + (gameOver ? " none" : chess.turn() === "b" ? " black" : "");
   const turn = gameOver ? gameOverText() : `${chess.turn() === "w" ? "White" : "Black"} to move`;
   if ($("turn-label").textContent !== turn) $("turn-label").textContent = turn;
-  moveInput.disabled = $("play").disabled = gameOver || !desk.playable;
+  moveInput.disabled = $("play").disabled = !canPlay();
 
   if (gameOver) {
     const checkmate = chess.isCheckmate();
@@ -328,9 +354,10 @@ function render() {
   }
 
   $("save-pgn").disabled = $("copy-pgn").disabled = study.ply === 0;
-  $("undo").disabled = desk.busy || study.ply === 0;
+  const canUndo = playControl ? Boolean(playControl.canUndo?.()) : study.ply > 0;
+  $("undo").disabled = desk.busy || !canUndo;
   $("review-note").hidden = study.ply === study.log.length;
-  $("redo").disabled = desk.busy || study.ply === study.log.length;
+  $("redo").disabled = desk.busy || Boolean(playControl) || study.ply === study.log.length;
   $("review-board").textContent = study.log.length ? "Review this game" : "Try an example game";
 
   syncCopyPgn();
@@ -492,7 +519,8 @@ function renderMarkers(entry) {
     board.addMarker(MARKER_TYPE.frame, study.current.from);
     board.addMarker(MARKER_TYPE.frame, study.current.to);
   }
-  if (desk.active === "board" && state.hints && entry?.bestUci && !chess.isGameOver()) {
+  const playTurn = desk.active === "play" && Boolean(playControl?.canMove?.());
+  if ((desk.active === "board" || playTurn) && state.hints && entry?.bestUci && !chess.isGameOver()) {
     board.addArrow(ARROW_TYPE.default, entry.bestUci.slice(0, 2), entry.bestUci.slice(2, 4));
   }
 }
@@ -633,10 +661,15 @@ function download(ply) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-$("hints-toggle").addEventListener("change", (event) => {
-  state.hints = event.target.checked;
+function setHints(enabled) {
+  state.hints = Boolean(enabled);
+  const toggle = $("hints-toggle");
+  if (toggle.checked !== state.hints) toggle.checked = state.hints;
   render();
-});
+  desk.update();
+}
+
+$("hints-toggle").addEventListener("change", (event) => setHints(event.target.checked));
 
 $("depth").addEventListener("change", (event) => {
   state.depth = Number(event.target.value);
@@ -648,6 +681,7 @@ $("depth").addEventListener("change", (event) => {
 engine.onError = () => {
   state.pending = null;
   setStatus("error");
+  playControl?.onEngineError?.();
   render();
 };
 
@@ -659,9 +693,33 @@ function stopAnalysis() {
   engine.stop();
 }
 
+function syncDepthSelect(depth) {
+  const value = String(depth);
+  const labels = { 4: "4 · gentle", 8: "8 · quick", 12: "12 · standard", 16: "16 · deep" };
+  for (const id of ["depth", "review-depth"]) {
+    const select = $(id);
+    if (!select) continue;
+    if (![...select.options].some(option => option.value === value)) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = labels[value] || value;
+      select.append(option);
+    }
+    select.value = value;
+  }
+}
+
 const desk = createDesk({
   get study() { return study; },
   get depth() { return state.depth; },
+  get hints() { return state.hints; },
+  setHints,
+  setOrientation(color) {
+    return orient(color === COLOR.black || color === "b" ? COLOR.black : COLOR.white);
+  },
+  setPlayControl(control) {
+    playControl = control ?? null;
+  },
   canSwitch: () => !board.isPromotionDialogShown(),
   cancelInput: () => board.cancelMoveInput(),
   render,
@@ -697,7 +755,7 @@ const desk = createDesk({
     chess = next.chess;
     state.linkError = null;
     state.depth = depth;
-    $("depth").value = String(depth);
+    syncDepthSelect(depth);
     listedEnd = null;
     syncBoard(false);
   },
@@ -705,7 +763,7 @@ const desk = createDesk({
     stopAnalysis();
     const token = state.token;
     state.depth = depth;
-    $("depth").value = String(depth);
+    syncDepthSelect(depth);
     setStatus("thinking");
     render();
     return (fen) => evaluate(fen, depth, token);
@@ -721,6 +779,7 @@ attachOpenings(desk);
 const progress = attachProgress(desk, reviews);
 attachPuzzles(desk, progress);
 attachMentor(desk, progress);
+attachPlay(desk);
 
 const boardImage = $("board").querySelector('svg[role="img"]');
 boardImage.setAttribute("aria-label", "Chess position");
@@ -731,5 +790,6 @@ desk.show(location.hash.slice(1));
 // Handy for poking at the app from the console or an automated browser.
 window.kibitz = {
   get chess() { return chess; }, get study() { return study; },
+  get play() { return playControl; },
   board, playMove, undo, newGame, state,
 };
