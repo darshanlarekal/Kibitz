@@ -6,7 +6,11 @@ or remote Kibitz service.
 ## What stays on your machine
 
 - For automatic hints, the browser extension sends board positions and move
-  lists only to the local Kibitz server on port `4173`.
+  lists only to the local Kibitz server on port `4173` when it uses a server
+  engine.
+- Stockfish Lite can run from the bundled engine inside the extension without
+  a local server or network request. The built-in engine stays in the browser
+  process.
 - The server passes positions to engines running on the same machine:
   Stockfish, lc0, or Maia 3.
 - Engine settings, depth, color, and panel position are stored in browser
@@ -23,15 +27,18 @@ or remote Kibitz service.
 
 ## Network requests
 
-- The extension requests hints from `127.0.0.1` or `localhost` on port `4173`.
+- The extension requests server-engine hints from `127.0.0.1` or `localhost`
+  on port `4173`. If that server is unreachable, Stockfish Lite requests run
+  in the bundled browser engine instead. Starting the server switches back.
 - **Copy FEN** writes the current position to your clipboard. **Copy line**
   writes the suggested moves and available score. Neither action reads the clipboard.
 - **Open analysis** sends the current position (FEN) and board orientation
   to `lichess.org` in the URL when you click it. The URL may also appear
   in your browser history.
 - **Copy diagnostics** writes extension and browser versions, extension ID,
-  permission state, local server and engine details, and hint request status
-  to the clipboard. It excludes positions, moves, page URLs and raw errors.
+  permission state, local server and engine details (including whether the
+  built-in engine is active), and hint request status to the clipboard. It
+  excludes positions, moves, page URLs and raw errors.
   **Copy with FEN** adds the current position to that copy only. Kibitz
   doesn't save or upload either report.
 - The setup scripts download engines and model weights from their upstream
@@ -50,6 +57,9 @@ or remote Kibitz service.
 - `storage`: save Kibitz settings.
 - Access to lichess.org and chess.com: read the board and draw the overlay.
 - Access to localhost: reach the Kibitz server.
+- `offscreen` (Chromium): host the bundled Stockfish Lite worker in an
+  offscreen document when the local server is unreachable. Firefox runs the
+  same worker in its background page and does not need this permission.
 - Firefox may ask for site access. The popup can request it if it was not
   granted during installation.
 
@@ -76,4 +86,4 @@ its terms. Cancelling the wait cannot retract a request already received.
 Questions or concerns: open an issue at
 https://github.com/darshanlarekal/Kibitz/issues.
 
-Effective date: 2026-12-14.
+Effective date: 2026-12-15.

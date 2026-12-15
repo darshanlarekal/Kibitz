@@ -14,10 +14,19 @@ const RUNTIME_FILES = [
   "background.js",
   "content.js",
   "chesscom-content.js",
+  "engine-runtime.js",
+  "engine-host.js",
+  "offscreen.html",
+  "offscreen.js",
   "popup.html",
   "popup.css",
   "popup.js",
   "diagnostics.js",
+];
+
+const ENGINE_ASSETS = [
+  "stockfish-19-lite-single.js",
+  "stockfish-19-lite-single.wasm",
 ];
 
 export async function readProject() {
@@ -39,8 +48,15 @@ export async function stage(out, manifest) {
   for (const file of RUNTIME_FILES) {
     await cp(path.join(extensionDir, file), path.join(out, file));
   }
+  const engineOut = path.join(out, "engine");
+  await mkdir(engineOut, { recursive: true });
+  for (const file of ENGINE_ASSETS) {
+    await cp(path.join(root, "node_modules", "stockfish", "bin", file), path.join(engineOut, file));
+  }
   await cp(path.join(extensionDir, "icons"), path.join(out, "icons"), { recursive: true });
   for (const notice of ["LICENSE", "THIRD_PARTY.md"]) await cp(path.join(root, notice), path.join(out, notice));
+  await cp(path.join(root, "node_modules", "stockfish", "Copying.txt"), path.join(out, "Stockfish-LICENSE.txt"));
+  await cp(path.join(root, "node_modules", "chess.js", "LICENSE"), path.join(out, "CHESSJS-LICENSE.txt"));
   await writeFile(path.join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 

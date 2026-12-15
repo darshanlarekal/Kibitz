@@ -356,7 +356,7 @@ check_core() {
 
 build_extension() {
   run_step "Building the extension" npm run build:ext || return 1
-  run_step "Checking generated scripts" bash -c 'node --check extension/content.js && node --check extension/chesscom-content.js' || return 1
+  run_step "Checking generated scripts" bash -c 'node --check extension/content.js && node --check extension/chesscom-content.js && node --check extension/engine-runtime.js' || return 1
   run_step "Building browser packages" npm run build:packages
 }
 
@@ -383,7 +383,7 @@ setup_standard() {
   build_extension || return 1
 
   local missing=0
-  for file in extension/content.js extension/chesscom-content.js extension/background.js extension/manifest.json dist/chromium/manifest.json dist/firefox/manifest.json; do
+  for file in extension/content.js extension/chesscom-content.js extension/engine-runtime.js extension/background.js extension/manifest.json dist/chromium/manifest.json dist/firefox/manifest.json; do
     if [ ! -f "$file" ]; then
       fail "Missing build output: $file"
       missing=1

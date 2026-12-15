@@ -1514,6 +1514,7 @@
     let lastPositionKey = "";
     let lastBoardSignature = "";
     let lastEngine = "";
+    let lastEngineOffline = false;
     let engineRetryAt = 0;
     let invalidKey = "";
     let invalidCount = 0;
@@ -1552,7 +1553,11 @@
       const queue = ` · queue ${health.queued}`;
       if (health.engine !== engine) {
         // A paused board can select an engine without switching the server.
-        showStatus(row, "inactive", `Selected engine inactive${queue}`);
+        showStatus(
+          row,
+          "inactive",
+          health.builtin === true ? "Server offline · built-in Lite only" : `Selected engine inactive${queue}`
+        );
       } else if (!health.ready) {
         showStatus(row, "loading", `Loading ${health.label}…${queue}`);
       } else if (health.searching) {
@@ -1633,6 +1638,8 @@
       const error = new Error(payload?.error || response.error || `hint ${response.status || "failed"}`);
       error.status = response.status || 0;
       error.invalid = response.status === 400 && payload?.error === "invalid position";
+      error.offline = response.error === "offline";
+      error.permission = response.error === "permission";
       if (response.error === "timeout") error.name = "TimeoutError";
       throw error;
     }
@@ -1645,8 +1652,9 @@
           timeout: 5000,
         });
         if (response.ok && id === generation) {
-          const { available } = JSON.parse(response.body);
+          const { available, builtin } = JSON.parse(response.body);
           lastEngine = engine;
+          lastEngineOffline = !available && builtin === true;
           engineRetryAt = available ? 0 : performance.now() + 2000;
           return available;
         }
@@ -1868,7 +1876,7 @@
         if (stale()) return;
         if (!engineOk) {
           forgetDisplay();
-          showError(overlay, "engine not installed");
+          showError(overlay, lastEngineOffline ? "server offline" : "engine not installed");
           return status("engine-unavailable");
         }
 
@@ -1922,7 +1930,12 @@
               return status("invalid-position");
             }
             forgetDisplay();
-            showError(overlay, error.status ? "coach error" : timedOut ? "engine timed out" : "localhost blocked");
+            const message = error.permission ? "allow local server access"
+              : error.offline ? "server offline"
+              : timedOut ? "engine timed out"
+              : error.status ? "coach error"
+              : "server offline";
+            showError(overlay, message);
             status(`fetch-failed:${error.name}`);
             lastKey = "";
             schedule(2000);

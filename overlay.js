@@ -1,6 +1,7 @@
 // Passive coach overlay for the lichess board.
 // It reads the shown position and draws the hints that are pushed in;
-// the Stockfish search happens outside the page (the local Kibitz server).
+// the Stockfish search happens outside the page (the local Kibitz server,
+// or the extension's built-in engine when the server is offline).
 (() => {
   const NS = "http://www.w3.org/2000/svg";
   const CONFIG_KEY = "kibitz.overlay.config";

@@ -53,8 +53,11 @@
       <div class="board-controls">
         <button id="new-game" class="btn btn-primary">New game</button>
         <button id="flip" class="btn">Flip board</button>
+        <button id="copy-link" class="btn" type="button"
+                title="Copy a link to the current position">Copy position link</button>
         <button id="undo" class="btn" disabled>Undo</button>
         <button id="redo" class="btn" disabled>Redo</button>
+        <span id="copy-link-status" class="sr-only" role="status" aria-live="polite"></span>
       </div>
     </section>
 
@@ -83,8 +86,13 @@
       <div class="moves-block">
         <div class="moves-head">
           <h3>Moves</h3>
-          <button class="btn" id="save-pgn" type="button" disabled
-                  title="Download the moves and completed coach feedback">Save PGN</button>
+          <div class="moves-actions">
+            <button class="btn" id="copy-pgn" type="button" disabled
+                    title="Copy the moves and completed coach feedback as PGN">Copy PGN</button>
+            <button class="btn" id="save-pgn" type="button" disabled
+                    title="Download the moves and completed coach feedback">Save PGN</button>
+            <span id="copy-pgn-status" class="sr-only" role="status" aria-live="polite"></span>
+          </div>
         </div>
         <ol class="moves" id="moves" aria-label="Move history"></ol>
         <p class="review-note" id="review-note" hidden>Playing a different move replaces later moves. Save PGN stops at this position.</p>

@@ -5,12 +5,17 @@ their own licenses.
 
 ## Engines
 
-The extension packages do not bundle engines. The setup scripts download
-and build local engines on your machine. The static coaching site distributes
-the unmodified Stockfish.js Lite single-threaded worker and WASM from the
-locked npm package under GPL-3.0. Its **Licenses and source** page links to
-the [corresponding source and build scripts](https://github.com/nmrugg/stockfish.js/tree/v19.0.1)
-and includes the license text. No optional Maia weights are distributed.
+The browser packages and the static coaching site include the unmodified
+Stockfish.js 19 Lite single-threaded worker and WASM from the locked
+`stockfish@19.0.1` npm package under GPL-3.0, so Stockfish Lite hints still
+work when the local server is not running. The GPL-3.0 license text ships as
+`Stockfish-LICENSE.txt` in each browser package. The corresponding source is
+the [Stockfish.js v19.0.1 archive](https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.1.tar.gz);
+its [build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.1)
+use `npm ci && npm run build-single-lite` with Emscripten. The site's
+**Licenses and source** page includes the same license and source links.
+The setup scripts install and build the optional local Full and Maia engines
+on your machine. No optional Maia weights are distributed.
 
 | Component | Use | License | Upstream |
 | --- | --- | --- | --- |
@@ -27,10 +32,14 @@ Kibitz communicates with it over UCI as a separate process.
 
 | Component | Use | License |
 | --- | --- | --- |
-| chess.js | Move generation and FEN handling | BSD-2-Clause |
+| chess.js | Move generation and FEN handling; bundled into the extension engine runtime | BSD-2-Clause |
 | cm-chessboard | Standalone coach board | MIT |
 | [Lichess chess openings](https://github.com/lichess-org/chess-openings/tree/48a8c0e733facfdc9a3723fe882e51ec28014074) | Named positions and main lines | [CC0 1.0](training/openings-LICENSE.txt) |
 | Node.js | Local server runtime | MIT |
+
+The browser packages include the chess.js BSD-2-Clause license text as
+`CHESSJS-LICENSE.txt`. Stockfish Full, lc0, Maia 1 and Maia 3 are not
+redistributed; users install them locally.
 
 ## Brand assets
 

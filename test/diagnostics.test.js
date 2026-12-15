@@ -17,7 +17,7 @@ function report(input) {
 
 test("the default report excludes game data and arbitrary server and browser fields", () => {
   const data = report({
-    health: { ...health, label: fen, version: "private server", queued: "private queue", error: "private error" },
+    health: { ...health, label: fen, version: "private server", queued: "private queue", error: "private error", builtin: "private builtin flag" },
     inventory: { engines: [{ id: "lite", label: "private", available: true }, { id: fen, available: false }] },
     tab: { ...tab, moves: ["e4"], url: "private tab", request: { ...tab.request, body: fen } },
   });
@@ -26,11 +26,20 @@ test("the default report excludes game data and arbitrary server and browser fie
   assert.equal(data.browser, "Edg/130.0.2.4");
   assert.equal(data.contentBuild, "0.9.1");
   assert.equal(data.manifestVersion, 3);
+  assert.equal(data.server.builtin, null);
   assert.deepEqual(data.hint, { state: "fetch-failed", httpStatus: 503, error: "http", viaRelay: true });
   const unsafe = report({ tab: { state: fen, request: { error: "private message" } }, selected: "private engine" });
   assert.equal(unsafe.hint.error, null);
   assert.equal(unsafe.hint.state, null);
   assert.equal(unsafe.selectedEngine, null);
+});
+
+test("the built-in engine marker is preserved as a boolean only", () => {
+  assert.equal(report({ health: { ...health, builtin: true } }).server.builtin, true);
+  assert.equal(report({ health: { ...health, builtin: false } }).server.builtin, false);
+  assert.equal(report({ health: { ...health, builtin: "true" } }).server.builtin, null);
+  assert.equal(report({ health: { ...health, builtin: 1 } }).server.builtin, null);
+  assert.equal(report({ health: null }).server, null);
 });
 
 test("only a single explicit opt-in includes the current FEN", () => {
