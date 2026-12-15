@@ -644,7 +644,7 @@ $("copy-pgn").addEventListener("click", () => {
 });
 
 $("copy-link").addEventListener("click", () => {
-  const url = `${location.origin}${location.pathname}?fen=${encodeURIComponent(chess.fen())}`;
+  const url = `${location.origin}${location.pathname}#?fen=${encodeURIComponent(chess.fen())}`;
   copyText("copy-link", url, {
     ok: "Position link copied to clipboard.",
     fail: "Could not copy the position link. Clipboard access failed.",

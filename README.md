@@ -58,7 +58,10 @@
 ## What you get
 
 - [Browser coaching](https://darshanlarekal.github.io/Kibitz/): full-game
-  review, personal puzzles, opening explorer, study plans and local progress.
+  review, Play vs Stockfish, personal puzzles, opening explorer, study plans
+  and local progress.
+- **Installable offline web coach:** after the first visit, the board, opening
+  book and Stockfish work without a connection from the hosted site.
 - Numbered arrows for the top 1 to 5 moves, with matching chips and three color presets.
 - Win odds and eval score in a draggable panel.
 - Stockfish Lite and Full, Maia 1 (1100 to 1900), and Maia 3 (5M, 23M, 79M).
@@ -70,7 +73,11 @@
 - Local analysis: the extension talks to your engine at `127.0.0.1:4173` when
   it is available and to the built-in Lite engine otherwise. The standalone
   board uses Stockfish in the browser. AI explanations are optional and off by default.
+- **Play Stockfish** on the standalone board with four levels, live coach
+  hints and move verdicts, takeback, resignation and Review game.
 - Copy PGN and position links from the standalone board.
+- **Open in Kibitz Web** from the Lichess or Chess.com K panel with the current
+  position in the URL fragment.
 - Chromium 103+ and Firefox 140+ from the same extension code. The built-in
   offline engine needs Chromium 113+ or Firefox 140+; older Chromium versions
   fall back to the server. Mozilla signs the Firefox release for installation
@@ -153,6 +160,8 @@ Core:
   older Chromium versions use the local server.
 - Port `4173` free when running the local server.
 - Network access for `npm install`.
+- Service Worker support for the offline hosted site; installing the web app
+  uses your browser's normal install flow.
 
 The Node server is optional for Stockfish Lite overlay hints, which work from
 the extension's built-in engine. It is required for Stockfish Full, Maia, the
@@ -339,7 +348,8 @@ for example after changing the selection while hints are paused.
 - Maia 3 Temperature and Top P: change either setting in the K panel or
   toolbar popup. At temperature 0, Maia chooses its best move and disables
   Top P. Raising the temperature restores your last Top P setting.
-- Copy FEN and Open analysis: K panel and toolbar popup.
+- Copy FEN, Open analysis and Open in Kibitz Web: K panel and toolbar popup.
+  Open in Kibitz Web carries the current position in the URL fragment.
 - Copy line: in the extension's K panel, copy the first hint and its
   continuation in algebraic notation, with the position score when available.
   For example: `Nf3 Nc6 Bb5 (+0.3)`. Maia may return just one move. The
@@ -525,6 +535,12 @@ does not suggest castling.
 - The built-in engine has its own queue, per-tab cancellation, search and
   startup watchdogs, worker crash recovery and a 300-result cache for the
   same position, depth and Top moves.
+- Play uses the same local Stockfish engine and cached analysis pipeline as
+  the board, so replies, hints and move verdicts stay consistent offline.
+- The hosted site's service worker precaches the app shell, opening book,
+  chessboard assets and Stockfish WASM under the Pages scope. Offline
+  navigation serves the cached board, and only same-origin GET responses are
+  cached.
 - The server reuses results for the same position, engine and settings.
   Browsers don't cache hint responses, so each request uses the current
   engine and can cancel older work. Maia 3 samples are never cached.
@@ -660,13 +676,16 @@ Stockfish Lite in a browser worker. No extension, local server, account or
 AI provider is needed on the hosted site. Maia engines and live overlays are
 not part of the website. See the [hosting and storage policy](PRIVACY.md).
 
-For quicker access, choose **Install** or **Add to Home Screen** in your
-browser. The Kibitz icon opens a fresh board. On platforms that support
-app shortcuts, open the icon’s menu for game review, puzzles or your study
-plan. The site still needs a connection to load. You can also bookmark
+After the first visit, the hosted site caches its board, opening book and
+Stockfish engine for offline use and shows **Available offline** in the footer.
+Reload while online to pick up a new version. Choose **Install app** (or
+**Install** / **Add to Home Screen**) when your browser offers it. The Kibitz
+icon opens a fresh board, and supported browsers show shortcuts for Review,
+Puzzles, Study plan and Play Stockfish. You can also bookmark
 [Review](https://darshanlarekal.github.io/Kibitz/#review),
-[Puzzles](https://darshanlarekal.github.io/Kibitz/#puzzles) or
-[Coach](https://darshanlarekal.github.io/Kibitz/#coach).
+[Puzzles](https://darshanlarekal.github.io/Kibitz/#puzzles),
+[Coach](https://darshanlarekal.github.io/Kibitz/#coach) or
+[Play](https://darshanlarekal.github.io/Kibitz/#play).
 
 To open a line with its move history, try
 [1. e4 e5 2. Nf3](http://localhost:4173/?moves=e4,e5,Nf3). List the moves
@@ -693,9 +712,23 @@ has finished calculating. Wait for the last verdict if you want it in the
 file. Saving doesn't send the game anywhere.
 
 Choose **Copy PGN** to copy that same PGN to the clipboard. **Copy position
-link** beside Flip board copies a `?fen=...` URL for the current position;
+link** beside Flip board copies a `#?fen=...` URL for the current position;
 opening it loads the same position on the board. Both buttons report Copied
 or Copy failed.
+
+### Play Stockfish
+
+Choose **Play** to start a local game against Stockfish in the browser.
+Pick White or Black and a level: **Gentle** (depth 4), **Club** (depth 8),
+**Sharp** (depth 12) or **Master** (depth 16). Stockfish replies on its turn;
+your moves stay on the board, and the coach shows move verdicts plus an
+optional **Show best move** hint and arrow while it is your turn.
+
+**Take back** removes your last move and the engine’s reply. **Resign** marks
+the result, **New game** starts over with the current settings, and
+**Review game** opens the finished line in Review with the result kept for
+PGN export. While Play is active, the board’s New game, Undo and Flip
+controls work with the game instead of the previous study line.
 
 ### Review a game
 
@@ -830,8 +863,9 @@ and it also supports chess.com.
 - `THIRD_PARTY.md` - engine and asset licenses.
 - `coach.js` - in-page Stockfish worker for the no-install variant.
 - `app.js`, `index.html`, `styles.css`, `engine.js` - standalone coach board.
-- `training/` - reviews, openings, puzzles, progress and coaching on that board.
-- `scripts/build-site.mjs` - static GitHub Pages distribution.
+- `training/` - Play, reviews, openings, puzzles, progress and coaching on that board.
+- `pwa.js` - service worker registration, install button and offline status.
+- `scripts/build-site.mjs` - static GitHub Pages distribution and generated `sw.js` offline precache.
 
 ---
 
@@ -877,14 +911,17 @@ Kibitz has no accounts, telemetry, analytics, or remote Kibitz service. The
 extension sends positions to the local server on port `4173` when it is
 available and to its built-in Stockfish Lite engine when the server is
 unreachable. If you choose **Open analysis**, the position goes to lichess.org
-in the URL. Settings, saved reviews and coaching profiles stay in browser
-storage. An AI request sends your saved profile and selected review facts
-directly to the provider you choose.
+in the URL; **Open in Kibitz Web** and **Copy position link** keep positions
+in URL fragments. The hosted site caches its static files, opening book and
+Stockfish worker in browser Cache Storage for offline use, without caching
+board positions or saved data. Settings, saved reviews and coaching profiles
+stay in browser storage. An AI request sends your saved profile and selected
+review facts directly to the provider you choose.
 Read [PRIVACY.md](PRIVACY.md) for the full policy.
 
 ## Changelog
 
-See [what’s new and fixed in 0.10.1](docs/releases/0.10.1.md) or
+See [what’s new and fixed in 1.0.0](docs/releases/1.0.0.md) or
 [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ---

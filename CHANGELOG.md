@@ -3,14 +3,22 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-15
 
 ### Added
 
+- Play Stockfish on the standalone board with four levels, side selection,
+  live coach hints and move verdicts, takeback, resignation, review handoff
+  and PGN result preservation.
+- Installable offline web coach: a generated service worker precaches the
+  app shell, opening book, chessboard assets and Stockfish WASM under the
+  Pages path, with an install prompt and Available offline status.
 - Stockfish Lite hints in the browser extension now fall back to a bundled
   Stockfish 19 Lite browser engine when the local server is unreachable.
   The popup shows built-in readiness, marks server-only engines, and links
   the hosted Web coach board.
+- Open in Kibitz Web from both extension overlays with the current position
+  in the URL fragment.
 - Copy PGN and Copy position link controls on the standalone coaching board.
 
 ### Fixed
@@ -18,6 +26,9 @@ All notable changes to Kibitz are documented here. The project follows
 - Replace the misleading localhost blocked error with distinct server offline
   and local server access messages. Keep the selected engine retryable so
   starting the server restores server-only engines automatically.
+- Report built-in engine readiness, queue and diagnostics separately from
+  the local server so server-only engines never silently use Lite, and keep
+  Play level depths available in Review.
 
 ## [0.10.1]
 
@@ -251,6 +262,7 @@ with Stockfish, Maia 1, and Maia 3 running on the user's machine.
 - Signed Firefox XPI: `0.9.2`.
 - LLM coaching with memory and study guides: `0.10.0`.
 
+[1.0.0]: docs/releases/1.0.0.md
 [0.10.1]: docs/releases/0.10.1.md
 [0.10.0]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.10.0
 [0.9.2]: https://github.com/darshanlarekal/Kibitz/releases/tag/v0.9.2
