@@ -106,6 +106,24 @@ a:hover { color: var(--parchment); }
 .opening-choice span, .book-match span { font-size: 0.85rem; color: var(--muted); }
 .opening-choice span { text-align: right; }
 .book-match { flex-direction: column; align-items: start; gap: 4px; }
+.play-setup, .play-game { display: flex; flex-direction: column; gap: 15px; min-width: 0; }
+.play-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.play-summary-row .btn { min-height: 36px; padding: 6px 10px; font-size: 0.82rem; }
+.play-hint strong { color: var(--brass-bright); }
+.play-feedback { min-height: 0; }
+.play-moves { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.play-history { list-style: none; margin: 0; padding: 0; }
+.play-history .line-row {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr) minmax(0, 1fr);
+  justify-content: initial;
+  gap: 8px;
+  cursor: default;
+}
+.play-history .line-row:hover { background: none; }
+.play-history .move-num { color: var(--muted); font-size: 0.82rem; }
+.play-history .play-move { color: var(--parchment); }
+.play-history .play-move.is-last { color: var(--brass-bright); font-weight: 600; }
 @media (min-width: 841px) and (min-height: 690px) {
   .board-column { position: sticky; top: 20px; }
 }
@@ -128,4 +146,5 @@ a:hover { color: var(--parchment); }
   .turn-line .engine-status { order: 3; }
   .eval-text { margin-left: 4px; }
   .tool .actions > label { flex-basis: 44%; }
+  .play-history .line-row { grid-template-columns: 2rem minmax(0, 1fr) minmax(0, 1fr); padding-inline: 2px; }
 }

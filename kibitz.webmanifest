@@ -1,7 +1,7 @@
 {
   "name": "Kibitz",
   "short_name": "Kibitz",
-  "description": "Review chess games, practice missed moves and plan your next study session.",
+  "description": "Review chess games, play Stockfish, practice missed moves and study offline in your browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -14,6 +14,7 @@
   "shortcuts": [
     { "name": "Review a game", "url": "./#review" },
     { "name": "Practice puzzles", "url": "./#puzzles" },
-    { "name": "Study plan", "url": "./#coach" }
+    { "name": "Study plan", "url": "./#coach" },
+    { "name": "Play Stockfish", "url": "./#play" }
   ]
 }

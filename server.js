@@ -630,7 +630,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://chess.com",
 ]);
 const STATIC_FILES = new Set([
-  "/index.html", "/kibitz.webmanifest", "/app.js", "/engine.js", "/hint.js", "/study.js", "/coach.js", "/styles.css",
+  "/index.html", "/kibitz.webmanifest", "/app.js", "/pwa.js", "/engine.js", "/hint.js", "/study.js", "/coach.js", "/styles.css",
 ]);
 const STATIC_PREFIXES = [
   "/assets/",

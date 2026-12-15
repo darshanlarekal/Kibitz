@@ -28,6 +28,7 @@
     <nav id="tools" aria-label="Study tools">
       <button type="button" aria-pressed="true" aria-controls="panel-board">Board</button>
     </nav>
+    <button type="button" id="install-app" class="btn" hidden>Install app</button>
     <button type="button" id="import-pgn" class="btn btn-primary">Import PGN</button>
   </header>
 
@@ -143,6 +144,7 @@
   <footer class="footnote">
     <span>Stockfish runs in your browser. For study and unrated practice only.</span>
     <a href="https://github.com/darshanlarekal/Kibitz" rel="noreferrer" target="_blank">Kibitz on GitHub</a>
+    <span id="offline-ready" class="offline-ready" hidden>Available offline</span>
   </footer>
 
   <script type="importmap">
@@ -157,5 +159,6 @@
     }
   </script>
   <script type="module" src="./app.js"></script>
+  <script type="module" src="./pwa.js"></script>
 </body>
 </html>

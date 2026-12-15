@@ -242,6 +242,11 @@
       : `https://lichess.org/analysis${query}`;
   }
 
+  function webBoardUrl(fen) {
+    const base = "https://darshanlarekal.github.io/Kibitz/";
+    return fen ? `${base}#?fen=${encodeURIComponent(fen)}` : base;
+  }
+
   function ensureSvg(container) {
     let svg = container.querySelector(":scope > svg.kibitz-overlay");
     if (svg) return svg;
@@ -701,7 +706,7 @@
       .kibitz-odds-legend { display:flex; justify-content:space-between; font:500 11px/1 system-ui, sans-serif; color:#a89c86; }
       .kibitz-odds-legend b { color:#f1e8d5; font-weight:600; }
       .kibitz-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-      .kibitz-actions #kibitz-copy-line + a { grid-column:1 / -1; }
+      .kibitz-actions > a { grid-column:1 / -1; }
       .kibitz-actions .kibitz-btn:focus-visible { outline:2px solid #d9a84e; outline-offset:1px; }
       .kibitz-btn { display:inline-flex; align-items:center; justify-content:center; padding:5px 6px; border-radius:5px;
         border:1px solid #463d2e; background:#1b1710; color:#f1e8d5; font:500 11px/1.2 system-ui, sans-serif;
@@ -1124,7 +1129,12 @@
     analysisAnchor.href = "https://lichess.org/analysis";
     analysisAnchor.target = "_blank";
     analysisAnchor.rel = "noreferrer";
-    actions.append(copyFenButton, analysisAnchor);
+    const webAnchor = make("a", "kibitz-btn", "Open in Kibitz Web");
+    webAnchor.id = "kibitz-open-web";
+    webAnchor.href = "https://darshanlarekal.github.io/Kibitz/";
+    webAnchor.target = "_blank";
+    webAnchor.rel = "noreferrer";
+    actions.append(copyFenButton, analysisAnchor, webAnchor);
 
     panel.append(
       odds,
@@ -1196,10 +1206,12 @@
     let copyTimer = null;
     const copyFenBtn = panel.querySelector("#kibitz-copy-fen");
     const analysisLink = panel.querySelector("#kibitz-open-analysis");
+    const webLink = panel.querySelector("#kibitz-open-web");
     const syncPositionActions = () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
       analysisLink.href = analysisUrl(fen);
+      if (webLink) webLink.href = webBoardUrl(fen);
     };
     copyFenBtn.addEventListener("click", async () => {
       const fen = globalThis.__kibitzDriver?.currentFen?.();
@@ -1217,6 +1229,8 @@
     });
     analysisLink.addEventListener("pointerdown", syncPositionActions);
     analysisLink.addEventListener("focus", syncPositionActions);
+    webLink?.addEventListener("pointerdown", syncPositionActions);
+    webLink?.addEventListener("focus", syncPositionActions);
 
     container.append(button, panel, announcement, evalBar);
     applyUiPosition(container);
@@ -1290,10 +1304,12 @@
     topP.title = topP.disabled ? "Top P only applies when temperature is above 0." : "";
     const copyFenBtn = panel.querySelector("#kibitz-copy-fen");
     const analysisLink = panel.querySelector("#kibitz-open-analysis");
+    const webLink = panel.querySelector("#kibitz-open-web");
     if (copyFenBtn && analysisLink) {
       const fen = globalThis.__kibitzDriver?.currentFen?.() || null;
       copyFenBtn.disabled = !fen;
       analysisLink.href = analysisUrl(fen);
+      if (webLink) webLink.href = webBoardUrl(fen);
       globalThis.__kibitzDriver?.syncLineAction(copyFenBtn);
     }
     const select = panel.querySelector("#kibitz-depth");
