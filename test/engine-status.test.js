@@ -14,8 +14,8 @@ const health = (overrides = {}) => ({
 });
 const body = (overrides) => ({ ok: true, status: 200, body: JSON.stringify(health(overrides)) });
 
-function startStatus({ open = true, hidden = false, uiHidden = false, engine = "lite", responder: firstResponder = () => body() } = {}) {
-  const config = { engine, depth: 12, multiPv: 1, showOpponent: false, paused: true };
+function startStatus({ open = true, hidden = false, uiHidden = false, engine = "lite", paused = true, responder: firstResponder = () => body() } = {}) {
+  const config = { engine, depth: 12, multiPv: 1, showOpponent: false, paused };
   const requests = [];
   const aborts = [];
   let responder = firstResponder;
@@ -94,7 +94,7 @@ function startStatus({ open = true, hidden = false, uiHidden = false, engine = "
     },
     __kibitzFetch(path, options) {
       requests.push({ path, options });
-      return responder();
+      return responder(path, options);
     },
     __kibitzAbort(client) {
       aborts.push(client);
@@ -252,6 +252,76 @@ test("a stale in-flight response cannot overwrite a reopened panel and requests 
   assert.equal(page.row.textContent, "Stockfish Lite ready · queue 4");
   assert.equal(page.row.dataset.kibitzEngineState, "ready");
   assert.equal(page.requests.length, 2);
+});
+
+test("a built-in health reply identifies the offline lite engine and its queue", async () => {
+  const page = startStatus({
+    responder: () => body({ builtin: true, label: "Stockfish Lite (built-in)", ready: false, queued: 2 }),
+  });
+  await page.flush();
+  assert.equal(page.row.textContent, "Loading Stockfish Lite (built-in)… · queue 2");
+  assert.equal(page.row.dataset.kibitzEngineState, "loading");
+
+  page.setResponder(() => body({ builtin: true, label: "Stockfish Lite (built-in)", searching: true, queued: 1 }));
+  await page.advance(2000);
+  assert.equal(page.row.textContent, "Stockfish Lite (built-in) searching · queue 1");
+  assert.equal(page.row.dataset.kibitzEngineState, "searching");
+
+  page.setResponder(() => body({ builtin: true, label: "Stockfish Lite (built-in)", queued: 0 }));
+  await page.advance(2000);
+  assert.equal(page.row.textContent, "Stockfish Lite (built-in) ready · queue 0");
+  assert.equal(page.row.dataset.kibitzEngineState, "ready");
+});
+
+test("a built-in reply never claims the selected server-only engine is active", async () => {
+  const page = startStatus({
+    engine: "maia3-5m",
+    responder: () => body({ builtin: true, label: "Stockfish Lite (built-in)", queued: 2 }),
+  });
+  await page.flush();
+  assert.equal(page.row.textContent, "Server offline · built-in Lite only");
+  assert.equal(page.row.dataset.kibitzEngineState, "inactive");
+  assert.doesNotMatch(page.row.textContent, /queue|ready/);
+
+  page.config.engine = "lite";
+  page.driver.syncStatus();
+  await page.flush();
+  assert.equal(page.row.textContent, "Stockfish Lite (built-in) ready · queue 2");
+  assert.equal(page.row.dataset.kibitzEngineState, "ready");
+});
+
+test("offline and permission failures show actionable chips without disturbing online status", async () => {
+  let hintReply = { ok: false, status: 0, error: "offline" };
+  const page = startStatus({
+    paused: false,
+    responder: (path) => {
+      if (path.startsWith("/api/health")) return body({ queued: 0 });
+      if (path.startsWith("/api/engine")) return { ok: true, status: 200, body: JSON.stringify({ available: true }) };
+      if (path.startsWith("/api/hint")) return hintReply;
+      return { ok: false, status: 0 };
+    },
+  });
+  await page.flush();
+  assert.equal(page.row.textContent, "Stockfish Lite ready · queue 0");
+  assert.equal(page.row.dataset.kibitzEngineState, "ready");
+
+  await page.advance(150);
+  assert.equal(page.region.textContent, "server offline");
+  assert.equal(page.row.textContent, "Stockfish Lite ready · queue 0");
+
+  hintReply = { ok: false, status: 0, error: "permission" };
+  await page.driver.tick();
+  assert.equal(page.region.textContent, "allow local server access");
+
+  hintReply = { ok: false, status: 503 };
+  await page.driver.tick();
+  assert.equal(page.region.textContent, "coach error");
+
+  hintReply = { ok: false, status: 0 };
+  await page.driver.tick();
+  assert.equal(page.region.textContent, "server offline");
+  assert.equal(page.row.textContent, "Stockfish Lite ready · queue 0");
+  assert.equal(page.row.dataset.kibitzEngineState, "ready");
 });
 
 test("closing, hiding or tearing down stops polling and reopening resumes it", async () => {

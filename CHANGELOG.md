@@ -3,6 +3,22 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Stockfish Lite hints in the browser extension now fall back to a bundled
+  Stockfish 19 Lite browser engine when the local server is unreachable.
+  The popup shows built-in readiness, marks server-only engines, and links
+  the hosted Web coach board.
+- Copy PGN and Copy position link controls on the standalone coaching board.
+
+### Fixed
+
+- Replace the misleading localhost blocked error with distinct server offline
+  and local server access messages. Keep the selected engine retryable so
+  starting the server restores server-only engines automatically.
+
 ## [0.10.1]
 
 ### Added

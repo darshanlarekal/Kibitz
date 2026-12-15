@@ -30,6 +30,7 @@ export function diagnostics({ manifest, extensionId, userAgent, siteAccess, sele
   const server = health?.service === "kibitz" ? {
     version: version(health.version),
     engine: known(health.engine),
+    builtin: flag(health.builtin),
     ready: flag(health.ready),
     searching: flag(health.searching),
     searchMs: count(health.searchMs),

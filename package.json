@@ -15,7 +15,7 @@
     "checksums": "node scripts/checksums.mjs",
     "verify:release": "node scripts/checksums.mjs --verify",
     "sign:firefox": "bash scripts/sign-firefox.sh",
-    "lint:firefox": "npx --yes web-ext@10.9.0 lint --source-dir dist/firefox",
+    "lint:firefox": "npx --yes web-ext@10.9.0 lint --source-dir dist/firefox --ignore-files engine/stockfish-19-lite-single.js",
     "setup:maia3": "bash scripts/setup-maia3.sh",
     "setup": "bash scripts/setup.sh",
     "build:check": "node scripts/build-extension.mjs --check"

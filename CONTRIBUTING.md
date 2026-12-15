@@ -45,10 +45,18 @@ npm run lint:firefox
 - `extension/popup.*` is the toolbar UI. Settings are shared through
   `chrome.storage`.
 - `extension/background.js` relays local server requests, because Firefox
-  blocks content scripts from reaching localhost.
-- `scripts/build-extension.mjs` builds both content scripts.
+  blocks content scripts from reaching localhost, and falls back to the
+  bundled Stockfish Lite worker when the server is unreachable.
+- `extension/engine-host.js` owns the UCI queue, cancellation and watchdogs
+  for that bundled worker. `extension/offscreen.html` and `offscreen.js`
+  run it in Chromium MV3; Firefox runs it from the background page.
+- `extension/engine-runtime.js` is generated from `hint.js` and chess.js for
+  classic-script hint validation and formatting. Do not edit it by hand.
+- `scripts/build-extension.mjs` builds both content scripts and the engine
+  runtime.
 - `scripts/build-chromium.mjs` and `scripts/build-firefox.mjs` build the
-  browser packages.
+  browser packages. `scripts/package-utils.mjs` stages the bundled engine
+  files and licenses into both packages.
 - `scripts/checksums.mjs` writes `dist/SHA256SUMS.txt`.
 - `scripts/sign-firefox.sh` signs the Firefox build through AMO.
 - `scripts/setup.sh`, `setup-maia.sh`, and `setup-maia3.sh` handle installation.
@@ -78,6 +86,9 @@ npm run lint:firefox
 - Run `./scripts/setup.sh --verify`.
 - Run `node --check server.js` and `node --check extension/content.js`.
 - Run `node --check extension/chesscom-content.js`.
+- Run `node --check extension/engine-host.js` and `node --check extension/background.js`.
+- Test Stockfish Lite hints with the local server stopped, then start the
+  server and confirm the selected server engine recovers.
 - Test a lichess analysis board and a chess.com bot game.
 - Test a drag that returns a piece to its original square.
 - Test a page refresh and a board flip.

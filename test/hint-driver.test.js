@@ -16,7 +16,7 @@ function startDriver(fetchHint = () => response(hint(80))) {
   const draws = [];
   const state = {
     position: { boardFen: fen }, clears: 0, aborts: 0, arrows: false, odds: false, color: "w",
-    now: 0, available: true, hidden: false,
+    now: 0, available: true, builtin: false, hidden: false,
   };
   const svg = { setAttribute: noop };
   let onMessage;
@@ -63,7 +63,7 @@ function startDriver(fetchHint = () => response(hint(80))) {
     __kibitzFetch(path) {
       if (path.startsWith("/api/engine?")) {
         engineProbes.push(path);
-        return response({ available: state.available });
+        return response({ available: state.available, ...(state.builtin ? { builtin: true } : {}) });
       }
       const request = new URL(path, "http://localhost");
       requests.push(request.searchParams);
@@ -296,6 +296,38 @@ test("an unsupported variant never reaches the engine", async () => {
   assert.equal(draws[0].message, "position unsupported");
   await driver.tick();
   assert.deepEqual(state.speech, ["position unsupported"]);
+});
+
+test("a built-in engine that cannot serve the selected engine reports the server offline and recovers", async () => {
+  const { driver, state, requests, draws, engineProbes } = startDriver();
+  state.available = false;
+  state.builtin = true;
+  await driver.tick();
+  assert.equal(draws.at(-1).message, "server offline");
+  assert.equal(engineProbes.length, 1);
+  assert.equal(requests.length, 0);
+
+  state.now = 1000;
+  await driver.tick();
+  assert.equal(engineProbes.length, 1);
+  assert.equal(draws.at(-1).message, "server offline");
+
+  state.available = true;
+  state.builtin = false;
+  state.now = 2000;
+  await driver.tick();
+  assert.equal(engineProbes.length, 2);
+  assert.equal(requests.length, 1);
+  assert.equal(draws.at(-1).engine, "maia3-5m");
+});
+
+test("offline and permission failures keep diagnostics errors within the allowed set", async () => {
+  for (const error of ["offline", "permission"]) {
+    const { driver, state, diagnostics } = startDriver(() => ({ ok: false, status: 0, error }));
+    await driver.tick();
+    assert.deepEqual(diagnostics().request, { viaRelay: true, status: 0, error: "connection" });
+    assert.deepEqual(state.speech, [error === "offline" ? "server offline" : "allow local server access"]);
+  }
 });
 
 test("installing an engine restores hints on the same board without a reload", async () => {

@@ -70,10 +70,16 @@ import { diagnostics } from "./diagnostics.js";
   let copyTimer = null;
   let notInstalledNote = "";
   let lastEnsureAt = 0;
+  let requestSeq = 0;
+  let usingBuiltin = false;
 
   const isMaia = (kind) => String(kind).startsWith("maia-");
   const isMaia3 = (kind) => String(kind).startsWith("maia3-");
   const engineLabel = (kind) => ENGINE_LABEL[kind] || kind;
+
+  function serverOfflineNote(kind = config.engine) {
+    return `${engineLabel(kind)} needs the local server; Stockfish Lite works built in.`;
+  }
 
   function engineNote(kind) {
     if (kind === "lite") return "Fast start, small network. Good for quick hints.";
@@ -190,15 +196,53 @@ import { diagnostics } from "./diagnostics.js";
     statusText.textContent = text;
   }
 
+  function backgroundRequest(path, client, seq, timeout) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(
+          { type: "kibitz:fetch", path, client, seq, timeout },
+          (response) => {
+            if (chrome.runtime.lastError) {
+              resolve({ ok: false, status: 0, error: "connection" });
+              return;
+            }
+            resolve(response || { ok: false, status: 0, error: "connection" });
+          }
+        );
+      } catch {
+        resolve({ ok: false, status: 0, error: "connection" });
+      }
+    });
+  }
+
+  function directRequest(path, client, seq, timeout) {
+    const headers = { "x-kibitz-client": String(client) };
+    if (seq) headers["x-kibitz-seq"] = String(seq);
+    return fetch(`${API}${path}`, {
+      cache: "no-store",
+      redirect: "error",
+      headers,
+      signal: AbortSignal.timeout(timeout),
+    }).then(async (response) => {
+      if (!response.ok) return { ok: false, status: Number(response.status) || 0 };
+      return { ok: true, status: Number(response.status) || 0, body: await response.text() };
+    }).catch(() => ({ ok: false, status: 0, error: "connection" }));
+  }
+
+  function requestApi(path, { role, timeout }) {
+    const seq = ++requestSeq;
+    const client = `${CLIENT}-${role}-${seq}`;
+    if (globalThis.chrome?.runtime?.sendMessage) {
+      return backgroundRequest(path, client, seq, timeout);
+    }
+    return directRequest(path, client, seq, timeout);
+  }
+
   async function readApi(endpoint) {
+    const response = await requestApi(`/api/${endpoint}`, { role: endpoint, timeout: 2500 });
+    if (!response?.ok) return null;
     try {
-      const response = await fetch(`${API}/api/${endpoint}`, {
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(2500),
-      });
-      if (!response.ok) return null;
-      return await response.json();
+      return JSON.parse(response.body);
     } catch {
       return null;
     }
@@ -207,16 +251,27 @@ import { diagnostics } from "./diagnostics.js";
   async function loadEngines() {
     const data = await readApi("engines");
     if (!Array.isArray(data?.engines)) return;
+    const builtin = data.builtin === true;
+    usingBuiltin = builtin;
     for (const item of data.engines) {
       if (!Object.hasOwn(ENGINE_LABEL, item?.id)) continue;
       const option = engineSelect.querySelector(`option[value="${item.id}"]`);
       if (!option) continue;
-      option.disabled = !item.available;
-      option.textContent = item.available ? item.label : `${item.label} (not installed)`;
+      const available = Boolean(item.available);
+      option.disabled = !available;
+      if (builtin) {
+        if (!available) option.textContent = `${item.label} (requires server)`;
+        else option.textContent = item.id === "lite" ? "Stockfish Lite (built-in)" : item.label;
+      } else {
+        option.textContent = available ? item.label : `${item.label} (not installed)`;
+      }
     }
     if (engineSelect.selectedOptions[0]?.disabled) {
-      notInstalledNote = setupHint(config.engine);
+      notInstalledNote = builtin ? serverOfflineNote(config.engine) : setupHint(config.engine);
       engineNoteEl.textContent = notInstalledNote;
+    } else if (notInstalledNote) {
+      notInstalledNote = "";
+      engineNoteEl.textContent = engineNote(config.engine);
     }
   }
 
@@ -227,6 +282,27 @@ import { diagnostics } from "./diagnostics.js";
       return null;
     }
     const label = data.label || engineLabel(data.engine);
+    if (data.builtin === true) {
+      if (!usingBuiltin) {
+        usingBuiltin = true;
+        void loadEngines();
+      }
+      if (data.engine !== config.engine) {
+        setStatus("offline", serverOfflineNote(config.engine));
+        return data;
+      }
+      if (!data.ready) {
+        setStatus("pending", `Loading ${label}…`);
+        return data;
+      }
+      setStatus("online", `${label} ready`);
+      return data;
+    }
+    if (usingBuiltin) {
+      usingBuiltin = false;
+      notInstalledNote = "";
+      void loadEngines();
+    }
     if (!data.ready) {
       setStatus("pending", `Loading ${label}…`);
       return data;
@@ -261,27 +337,27 @@ import { diagnostics } from "./diagnostics.js";
     ensuring = config.engine;
     lastEnsureAt = Date.now();
     setStatus("pending", `Starting ${engineLabel(config.engine)}…`);
+    let data;
     try {
-      const response = await fetch(`${API}/api/engine?name=${encodeURIComponent(config.engine)}`, {
-        cache: "no-store",
-        headers: { "x-kibitz-client": CLIENT },
-        signal: AbortSignal.timeout(5000),
+      const response = await requestApi(`/api/engine?name=${encodeURIComponent(config.engine)}`, {
+        role: "engine",
+        timeout: 5000,
       });
-      if (!response.ok) {
+      if (!response?.ok) {
         ensuring = null;
         return;
       }
-      const data = await response.json();
-      if (data && data.available === false) {
-        ensuring = null;
-        notInstalledNote = setupHint(config.engine);
-        setStatus("offline", notInstalledNote);
-        engineNoteEl.textContent = notInstalledNote;
-        return;
-      }
+      data = JSON.parse(response.body);
     } catch {
       ensuring = null;
       // server offline, health polling will report it
+      return;
+    }
+    if (data && data.available === false) {
+      ensuring = null;
+      notInstalledNote = data.builtin === true ? serverOfflineNote(config.engine) : setupHint(config.engine);
+      setStatus("offline", notInstalledNote);
+      engineNoteEl.textContent = notInstalledNote;
       return;
     }
     pollUntilReady(config.engine);

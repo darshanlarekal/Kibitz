@@ -276,6 +276,18 @@ body {
 
 /* Buttons */
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .btn {
   font: inherit;
   font-size: 0.9rem;
@@ -523,7 +535,16 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px 8px;
+  flex-wrap: wrap;
   margin-bottom: 8px;
+}
+
+.moves-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .moves-head .btn {
@@ -715,7 +736,7 @@ select {
 
   .board-controls {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 5px;
   }
 

@@ -62,13 +62,19 @@
 - Numbered arrows for the top 1 to 5 moves, with matching chips and three color presets.
 - Win odds and eval score in a draggable panel.
 - Stockfish Lite and Full, Maia 1 (1100 to 1900), and Maia 3 (5M, 23M, 79M).
+- Offline Stockfish Lite in the extension: when the local server is off, the
+  default Lite hints use a bundled Stockfish 19 Lite browser engine.
+  Stockfish Full, Maia and the local coach page still use `127.0.0.1:4173`.
 - Maia 3 rating, temperature, and Top P controls in the K panel and toolbar popup.
 - Separate board readers for lichess and chess.com.
-- Local analysis: the extension talks to your engine at `127.0.0.1:4173`.
-  The standalone board uses Stockfish in the browser. AI explanations are
-  optional and off by default.
-- Chromium 103+ and Firefox 140+ from the same extension code. Mozilla
-  signs the Firefox release for installation across browser restarts.
+- Local analysis: the extension talks to your engine at `127.0.0.1:4173` when
+  it is available and to the built-in Lite engine otherwise. The standalone
+  board uses Stockfish in the browser. AI explanations are optional and off by default.
+- Copy PGN and position links from the standalone board.
+- Chromium 103+ and Firefox 140+ from the same extension code. The built-in
+  offline engine needs Chromium 113+ or Firefox 140+; older Chromium versions
+  fall back to the server. Mozilla signs the Firefox release for installation
+  across browser restarts.
 - Keyboard shortcuts: `H` hide, `A` arrows, `P` panel, `X` pause, `R` re-sample.
 - Low-time Stockfish fallback: depth 8 under 20 seconds, one move under 10.
 
@@ -93,9 +99,16 @@ Lichess or Chess.com tabs:
 To verify both browser packages, download [SHA256SUMS.txt](https://github.com/darshanlarekal/Kibitz/releases/latest/download/SHA256SUMS.txt)
 to the same folder and run `sha256sum -c SHA256SUMS.txt`.
 
-**Firefox for Android 142+:** the server must be reachable at `127.0.0.1:4173`
-on the phone. Installing the extension alone does not connect to a computer
-on your network. For a signed release, save the `.xpi` to the device. Under
+The extension works for Stockfish Lite hints immediately after installation.
+With the server stopped, the popup shows **Stockfish Lite (built-in) ready**
+and marks the other engines **(requires server)**. Start the local server
+when you want Stockfish Full, Maia or the local coach page.
+
+**Firefox for Android 142+:** Stockfish Lite hints use the extension's
+built-in engine. Stockfish Full, Maia and the local coach page need the server
+reachable at `127.0.0.1:4173` on the phone. Installing the extension alone
+does not connect to a computer on your network. For a signed release, save
+the `.xpi` to the device. Under
 Settings → About Firefox, tap the Firefox logo five times, then go back to
 Settings → Install Extension from File. Select the XPI and tap Add.
 See [Mozilla's Android instructions](https://extensionworkshop.com/documentation/publish/install-self-distributed/#install-addon-from-file-android).
@@ -114,7 +127,9 @@ Local builds are unsigned.
 2. Choose `1` for the standard setup, or `4` for everything including the
    Maia engines.
 3. Load the extension when the script shows the browser steps.
-4. Start the server with option `6`, or run `npm start`.
+4. Start the server with option `6`, or run `npm start`, when you want
+   Stockfish Full, Maia or the local coach page. Stockfish Lite hints already
+   work with the built-in engine.
 5. Open lichess or chess.com and allow local network access if the browser
    asks.
 
@@ -134,8 +149,14 @@ Core:
   Linux. Developed on EndeavourOS and Arch.
 - Node 18 or newer, with npm.
 - Chromium 103+ (Helium, Chrome, or a compatible browser), or Firefox 140+.
-- Port `4173` free.
+  Built-in offline Stockfish Lite hints need Chromium 113+ or Firefox 140+;
+  older Chromium versions use the local server.
+- Port `4173` free when running the local server.
 - Network access for `npm install`.
+
+The Node server is optional for Stockfish Lite overlay hints, which work from
+the extension's built-in engine. It is required for Stockfish Full, Maia, the
+local coach page and the server-side setup and verification tools.
 
 Optional Maia 1:
 
@@ -266,12 +287,17 @@ The API secret is read from the environment and never written to the repo.
 
 | Engine | ID | Model | Notes |
 | --- | --- | --- | --- |
-| Stockfish Lite | `lite` | Small WASM NNUE | Fast, low memory, the default |
-| Stockfish Full | `full` | 95 MB WASM NNUE | Stronger, slower to load, about 600 MB RAM |
-| Maia 1 | `maia-1100` to `maia-1900` | lc0 + one network per rating | One node, human-like, about 110 MB RAM |
-| Maia 3 5M | `maia3-5m` | Chessformer 5M | Fast CPU transformer, rating-conditioned |
-| Maia 3 23M | `maia3-23m` | Chessformer 23M | Better accuracy, larger checkpoint |
-| Maia 3 79M | `maia3-79m` | Chessformer 79M | Best accuracy, about 600 MB RAM |
+| Stockfish Lite | `lite` | Small WASM NNUE | Fast, low memory, the default; built into the extension when the server is off |
+| Stockfish Full | `full` | 95 MB WASM NNUE | Stronger, slower to load, about 600 MB RAM; local server required |
+| Maia 1 | `maia-1100` to `maia-1900` | lc0 + one network per rating | One node, human-like, about 110 MB RAM; local server required |
+| Maia 3 5M | `maia3-5m` | Chessformer 5M | Fast CPU transformer, rating-conditioned; local server required |
+| Maia 3 23M | `maia3-23m` | Chessformer 23M | Better accuracy, larger checkpoint; local server required |
+| Maia 3 79M | `maia3-79m` | Chessformer 79M | Best accuracy, about 600 MB RAM; local server required |
+
+When the local server is unreachable, the extension serves Stockfish Lite
+hints from its bundled offline engine and marks the other engines as needing
+the server. Starting the server restores them automatically. The built-in
+engine needs Chromium 113+ or Firefox 140+.
 
 Stockfish uses the configured depth. Maia 1 uses one node, so depth does not
 apply. Maia 3 uses a single policy pass, so depth does not apply either.
@@ -287,9 +313,13 @@ temperature, or Top P takes effect on the next hint without a restart.
 Open the toolbar popup for every setting, or the `K` button for the in-game
 controls. While the panel is visible, it checks the local server every two
 seconds. The line under Engine shows whether the engine is loading, searching
-or ready, and how many searches are waiting. **Selected engine inactive**
-means the server is running a different engine, for example after changing
-the selection while hints are paused.
+or ready, and how many searches are waiting. It falls back to the built-in
+Stockfish Lite engine when the server is unreachable. With the server off,
+Lite reads **Stockfish Lite (built-in) ready** and another selected engine
+says **Server offline · built-in Lite only**. The popup marks server-only
+engines **(requires server)** and links the hosted **Web coach** board.
+**Selected engine inactive** means the server is running a different engine,
+for example after changing the selection while hints are paused.
 
 - Top moves: 1 to 5.
 - Arrow colors: choose **Classic** (the original greens), **High contrast**
@@ -299,6 +329,7 @@ the selection while hints are paused.
   the top move. Try the outlined presets if the greens blend into the light
   or dark squares on Lichess Brown or Blue, or on Chess.com Green.
 - Engine: Stockfish Lite or Full, a Maia 1 rating, or a Maia 3 model.
+  Stockfish Lite works built in when the server is off.
 - Depth: 8 to 18 for Stockfish.
 - Coach: Auto, White, or Black.
 - Opponent hints: off by default.
@@ -487,13 +518,21 @@ does not suggest castling.
   adjacent kings and a side that just moved still in check.
 - A crashed engine is restarted automatically, and a hung search is stopped
   by a watchdog.
+- When the local server is unreachable, Stockfish Lite hints run in a bundled
+  Stockfish 19 Lite worker inside the extension: an offscreen document on
+  Chromium 113+ and the background page on Firefox. Starting the server
+  switches back automatically.
+- The built-in engine has its own queue, per-tab cancellation, search and
+  startup watchdogs, worker crash recovery and a 300-result cache for the
+  same position, depth and Top moves.
 - The server reuses results for the same position, engine and settings.
   Browsers don't cache hint responses, so each request uses the current
   engine and can cancel older work. Maia 3 samples are never cached.
 
 The server binds `127.0.0.1` only. Model downloads during setup come from
-GitHub and Hugging Face. Engine analysis runs locally. See [Privacy](#privacy)
-for what happens when you open a position on lichess.org.
+GitHub and Hugging Face. Built-in Stockfish Lite analysis stays inside the
+browser process and needs no server. See [Privacy](#privacy) for what happens
+when you open a position on lichess.org.
 
 ---
 
@@ -512,24 +551,35 @@ the report.
 
 No arrows:
 
-1. Make sure the server is running: `npm start`, or option `6` in the setup
-   script.
+1. Stockfish Lite (the default) runs without a server. If the panel says
+   **Server offline · built-in Lite only** or shows a `server offline` chip,
+   the selected engine needs the local server: switch to Stockfish Lite, or
+   start the server with `npm start` (or option `6` in the setup script).
 2. Check the K panel or popup version. If it does not match the build, reload
    the Kibitz card and refresh the site.
 3. Allow local network access for lichess and chess.com.
 4. Check the server status with `./scripts/setup.sh --verify`.
 
-`localhost blocked` chip:
+`server offline` chip:
 
-The extension could not reach `127.0.0.1:4173`. Make sure the server is
-running. Chromium may also ask for local network access; Firefox routes this
-request through the extension background.
+The selected engine needs the local server, or the built-in engine could not
+start. Switch to Stockfish Lite for offline hints, or start the server with
+`npm start` and check its status with `./scripts/setup.sh --verify`. The
+built-in engine needs Chromium 113+ or Firefox 140+; Chromium 103–112 falls
+back to the server.
+
+`allow local server access` chip:
+
+The extension does not have permission to reach `127.0.0.1:4173`. Allow local
+network or site access for the extension, reload the game tab and retry.
 
 Other error chips:
 
 | Chip | What it means | First fix to try |
 | --- | --- | --- |
-| `coach error` | The hint request failed, for example because the engine failed (HTTP 500) or the server was busy (HTTP 503). | Wait for other searches to finish. If the error persists, restart the server with `npm start` and run [`./scripts/setup.sh --verify`](#setup-script). |
+| `server offline` | The selected engine needs the local server, or the built-in engine could not start. | Switch to Stockfish Lite for built-in hints, or start the server with `npm start` and run [`./scripts/setup.sh --verify`](#setup-script). The built-in engine needs Chromium 113+ or Firefox 140+. |
+| `allow local server access` | The extension is missing permission to reach `127.0.0.1:4173`. | Allow local network or site access for the extension, then reload the game tab. |
+| `coach error` | The hint request failed, for example because the engine failed (HTTP 500), the built-in engine failed, or the server was busy (HTTP 503). | Wait for other searches to finish. If the error persists, restart the server with `npm start` and run [`./scripts/setup.sh --verify`](#setup-script). |
 | `engine timed out` | A hint took longer than 30 seconds for Stockfish or Maia 1, or 60 seconds for Maia 3. | Lower Depth or Top moves for Stockfish, or let Maia finish warming up. |
 | `position unsupported` | The board could not be read as a legal standard position, or the server rejected the position. | Check that the game is standard chess, not a variant such as Chess960. Refresh if the board was still loading. |
 | `engine not installed` | The selected engine is unavailable. | Switch to Stockfish Lite or run [`./scripts/setup.sh --verify`](#setup-script) to check the engine files. |
@@ -642,6 +692,11 @@ the selected position, result, and any verdicts and alternatives the coach
 has finished calculating. Wait for the last verdict if you want it in the
 file. Saving doesn't send the game anywhere.
 
+Choose **Copy PGN** to copy that same PGN to the clipboard. **Copy position
+link** beside Flip board copies a `?fen=...` URL for the current position;
+opening it loads the same position on the board. Both buttons report Copied
+or Copy failed.
+
 ### Review a game
 
 Choose **Import PGN** and paste or upload one standard Chess.com or Lichess
@@ -738,16 +793,24 @@ and it also supports chess.com.
 - `extension/chesscom-overlay.js` - chess.com overlay and position reader.
 - `extension/chesscom-driver.js` - chess.com board watcher.
 - `extension/chesscom-content.js` - generated chess.com content script.
-- `extension/background.js` - local server relay shared by both browsers.
+- `extension/background.js` - local server relay with the built-in Stockfish
+  fallback shared by both browsers.
+- `extension/engine-host.js` - UCI host for the bundled Stockfish worker.
+- `extension/engine-runtime.js` - generated classic runtime for offline hint
+  validation and formatting (chess.js plus `hint.js`).
+- `extension/offscreen.html`, `extension/offscreen.js` - Chromium MV3
+  offscreen document that hosts the bundled worker when the server is off.
 - `extension/manifest.json` - shared MV3 manifest; the Firefox build changes
-  the background declaration and adds the Gecko settings.
+  the background declaration, removes the Chromium-only offscreen permission
+  and adds the Gecko settings.
 - `extension/popup.html`, `popup.css`, `popup.js` - toolbar popup.
 - `extension/diagnostics.js` - fields included in copied diagnostic reports.
 - `extension/icons/` - toolbar and store icons.
-- `scripts/build-extension.mjs` - builds both content scripts.
+- `scripts/build-extension.mjs` - builds both content scripts and the engine runtime.
 - `scripts/build-chromium.mjs` - builds the Chromium folder and zip.
 - `scripts/build-firefox.mjs` - builds the Firefox folder and AMO zip.
-- `scripts/package-utils.mjs` - shared browser package staging.
+- `scripts/package-utils.mjs` - shared browser package staging and bundled
+  engine assets/licenses.
 - `scripts/checksums.mjs` - writes or verifies the published asset checksums.
 - `scripts/sign-firefox.sh` - signs the Firefox build through AMO.
 - `.github/workflows/ci.yml` - tests, packages, lints, and uploads artifacts.
@@ -811,11 +874,12 @@ not the system compiler, PyTorch or all transitive Python packages.
 ## Privacy
 
 Kibitz has no accounts, telemetry, analytics, or remote Kibitz service. The
-extension sends positions to the local server on port `4173` for analysis.
-If you choose **Open analysis**, the position goes to lichess.org in the
-URL. Settings, saved reviews and coaching profiles stay in browser storage.
-An AI request sends your saved profile and selected review facts directly to
-the provider you choose.
+extension sends positions to the local server on port `4173` when it is
+available and to its built-in Stockfish Lite engine when the server is
+unreachable. If you choose **Open analysis**, the position goes to lichess.org
+in the URL. Settings, saved reviews and coaching profiles stay in browser
+storage. An AI request sends your saved profile and selected review facts
+directly to the provider you choose.
 Read [PRIVACY.md](PRIVACY.md) for the full policy.
 
 ## Changelog

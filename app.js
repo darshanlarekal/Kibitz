@@ -327,12 +327,13 @@ function render() {
     $("eval-text").textContent = evalText(entry);
   }
 
-  $("save-pgn").disabled = study.ply === 0;
+  $("save-pgn").disabled = $("copy-pgn").disabled = study.ply === 0;
   $("undo").disabled = desk.busy || study.ply === 0;
   $("review-note").hidden = study.ply === study.log.length;
   $("redo").disabled = desk.busy || study.ply === study.log.length;
   $("review-board").textContent = study.log.length ? "Review this game" : "Try an example game";
 
+  syncCopyPgn();
   renderHint(entry, gameOver);
   renderFeedback();
   renderMoves();
@@ -546,6 +547,81 @@ moves.addEventListener("keydown", (event) => {
 });
 
 $("save-pgn").addEventListener("click", () => download(study.ply));
+
+/* Clipboard copy with visible and live-region feedback */
+
+const COPY_FEEDBACK_MS = 1500;
+const copyButtons = {
+  "copy-pgn": { label: "Copy PGN", status: "copy-pgn-status" },
+  "copy-link": { label: "Copy position link", status: "copy-link-status" },
+};
+const copyTimers = new Map();
+const copyRuns = new Map();
+let copiedStudyKey = null;
+
+function studyKey() {
+  return `${study.ply}|${study.log.map((record) => record.lan).join(",")}|${study.log.at(-1)?.result ?? ""}`;
+}
+
+function resetCopyButton(id) {
+  const { label, status } = copyButtons[id];
+  clearTimeout(copyTimers.get(id));
+  copyTimers.delete(id);
+  copyRuns.set(id, (copyRuns.get(id) ?? 0) + 1);
+  $(id).textContent = label;
+  $(status).textContent = "";
+  if (id === "copy-pgn") copiedStudyKey = null;
+}
+
+function syncCopyPgn() {
+  if (copiedStudyKey === null) return;
+  if ($("copy-pgn").disabled || copiedStudyKey !== studyKey()) resetCopyButton("copy-pgn");
+}
+
+async function copyText(id, text, messages) {
+  const button = $(id);
+  const { label, status } = copyButtons[id];
+  const run = (copyRuns.get(id) ?? 0) + 1;
+  copyRuns.set(id, run);
+  clearTimeout(copyTimers.get(id));
+  copyTimers.delete(id);
+  button.textContent = label;
+  $(status).textContent = "";
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    copied = true;
+  } catch {
+    copied = false;
+  }
+  if (copyRuns.get(id) !== run) return;
+  button.textContent = copied ? "Copied" : "Copy failed";
+  $(status).textContent = copied ? messages.ok : messages.fail;
+  copyTimers.set(id, setTimeout(() => {
+    copyTimers.delete(id);
+    if (copyRuns.get(id) !== run) return;
+    button.textContent = label;
+    $(status).textContent = "";
+    if (id === "copy-pgn") copiedStudyKey = null;
+  }, COPY_FEEDBACK_MS));
+}
+
+$("copy-pgn").addEventListener("click", () => {
+  const pgn = studyPgn(study.chess.getHeaders().FEN, study.log, study.ply);
+  copiedStudyKey = studyKey();
+  copyText("copy-pgn", pgn, {
+    ok: "Study PGN copied to clipboard.",
+    fail: "Could not copy the study PGN. Clipboard access failed.",
+  });
+});
+
+$("copy-link").addEventListener("click", () => {
+  const url = `${location.origin}${location.pathname}?fen=${encodeURIComponent(chess.fen())}`;
+  copyText("copy-link", url, {
+    ok: "Position link copied to clipboard.",
+    fail: "Could not copy the position link. Clipboard access failed.",
+  });
+});
 
 function download(ply) {
   const pgn = studyPgn(study.chess.getHeaders().FEN, study.log, ply);

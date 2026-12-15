@@ -5,7 +5,10 @@
   "minimum_chrome_version": "103",
   "description": "Best-move arrows for lichess and chess.com, powered by local chess engines.",
   "homepage_url": "https://github.com/darshanlarekal/Kibitz",
-  "permissions": ["storage"],
+  "permissions": ["storage", "offscreen"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
   "background": {
     "service_worker": "background.js"
   },
