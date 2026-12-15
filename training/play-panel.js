@@ -332,14 +332,14 @@ export function attachPlay(desk) {
       text.append(", the engine's pick.");
     } else {
       text.append(".");
-      if (record.bestSan && record.bestSan !== record.san) {
+      if (record.quality !== "best" && record.bestSan && record.bestSan !== record.san) {
         text.append(" Best was ", element("strong", record.bestSan), ".");
       }
     }
     feedback.append(text);
     const meta = element("div", null, "feedback-meta");
     meta.append(element("span", quality.label, `quality ${quality.tone}`));
-    if (record.loss !== null && record.loss !== undefined && record.loss >= 0.05) {
+    if (record.quality !== "best" && record.loss !== null && record.loss !== undefined && record.loss >= 0.05) {
       meta.append(element("span", `−${Number(record.loss.toFixed(2))}`, "loss"));
     }
     feedback.append(meta);

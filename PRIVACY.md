@@ -17,6 +17,9 @@ or remote Kibitz service.
   extension storage. The overlay also keeps a copy in the site's
   `localStorage` so it can load quickly. Kibitz does not sync these settings
   to a server.
+- The hosted site installs a service worker that caches its static files,
+  opening book and Stockfish worker/WASM in browser Cache Storage for offline
+  use. It does not cache board positions, saved reviews or coaching profiles.
 - On the standalone board, **Save this review in this browser** is checked by
   default. Uncheck it to skip history. **Progress** keeps up to 30 reviewed
   games in local storage, including the side you played, positions, moves,
@@ -35,6 +38,9 @@ or remote Kibitz service.
 - **Open analysis** sends the current position (FEN) and board orientation
   to `lichess.org` in the URL when you click it. The URL may also appear
   in your browser history.
+- **Open in Kibitz Web** in the extension and **Copy position link** on the
+  board put the current position in a `#?fen=` URL fragment. Fragments stay
+  in the browser and are not sent in the HTTP request to the hosting server.
 - **Copy diagnostics** writes extension and browser versions, extension ID,
   permission state, local server and engine details (including whether the
   built-in engine is active), and hint request status to the clipboard. It

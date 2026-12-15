@@ -52,6 +52,11 @@ npm run lint:firefox
   run it in Chromium MV3; Firefox runs it from the background page.
 - `extension/engine-runtime.js` is generated from `hint.js` and chess.js for
   classic-script hint validation and formatting. Do not edit it by hand.
+- `training/play.js` and `training/play-panel.js` provide Play vs Stockfish
+  using the board's existing analysis pipeline. Keep pure rules in `play.js`.
+- `pwa.js` registers the generated offline service worker and install prompt.
+  `scripts/build-site.mjs` generates `dist/site/sw.js` with a deterministic
+  precache of the complete site and Stockfish WASM.
 - `scripts/build-extension.mjs` builds both content scripts and the engine
   runtime.
 - `scripts/build-chromium.mjs` and `scripts/build-firefox.mjs` build the
