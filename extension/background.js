@@ -32,6 +32,7 @@ const KNOWN_ENGINES = new Set(ENGINE_CATALOG.map((engine) => engine.id));
 const inFlight = new Map();
 const clientEngines = new Map();
 let serverOfflineUntil = 0;
+let openingBookPromise = null;
 
 // Offline engine host: either a direct host in the Firefox background page
 // or a remote offscreen document in Chromium MV3.
@@ -79,6 +80,23 @@ function requestName(path) {
   } catch {
     return "";
   }
+}
+
+function getOpeningBookText() {
+  if (!openingBookPromise) {
+    const url = globalThis.chrome?.runtime?.getURL?.("openings-book.tsv");
+    if (!url || typeof fetch !== "function") {
+      return Promise.reject(new Error("opening book unavailable"));
+    }
+    openingBookPromise = fetch(url).then((response) => {
+      if (!response.ok) throw new Error(`opening book ${response.status}`);
+      return response.text();
+    }).catch((error) => {
+      openingBookPromise = null;
+      throw error;
+    });
+  }
+  return openingBookPromise;
 }
 
 function sendRuntimeMessage(message, timeoutMs) {
@@ -415,6 +433,13 @@ if (globalThis.chrome?.runtime?.onMessage?.addListener) {
     if (message.type === "kibitz:abort") {
       abortClient(message.client);
       return undefined;
+    }
+    if (message.type === "kibitz:opening-book") {
+      getOpeningBookText().then(
+        (text) => sendResponse({ ok: true, text }),
+        () => sendResponse({ ok: false })
+      );
+      return true;
     }
     if (message.type !== "kibitz:fetch") return undefined;
 

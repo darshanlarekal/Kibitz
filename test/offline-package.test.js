@@ -23,17 +23,33 @@ test("browser packages ship the offline engine, its licenses and the Worker-only
   assert.deepEqual(firefox.background.scripts, ["engine-runtime.js", "engine-host.js", "background.js"]);
   assert.match(firefox.content_security_policy.extension_pages, /'wasm-unsafe-eval'/);
   assert.equal(firefox.minimum_chrome_version, undefined);
+  assert.deepEqual(manifest.content_scripts.map((script) => script.js[0]), [
+    "opening-guide.js", "opening-guide.js",
+  ]);
 
   const out = await mkdtemp(path.join(os.tmpdir(), "kibitz-offline-package-"));
   t.after(() => rm(out, { recursive: true, force: true }));
   await stage(out, firefox);
   for (const file of [
     "background.js", "engine-host.js", "engine-runtime.js", "offscreen.html", "offscreen.js",
+    "opening-guide.js", "openings-book.tsv", "OPENINGS-LICENSE.txt",
     "engine/stockfish-19-lite-single.js", "engine/stockfish-19-lite-single.wasm",
     "Stockfish-LICENSE.txt", "CHESSJS-LICENSE.txt", "THIRD_PARTY.md",
   ]) {
     assert.equal(await exists(path.join(out, file)), true, file);
   }
+  const openingBook = await readFile(path.join(out, "openings-book.tsv"), "utf8");
+  const rows = openingBook.split("\n").filter(Boolean);
+  assert.equal(rows.length, 3865);
+  const italian = rows.find((row) => row.startsWith("C50\tItalian Game\t"));
+  assert.ok(italian);
+  assert.deepEqual(italian.split("\t"), [
+    "C50",
+    "Italian Game",
+    "e4 e5 Nf3 Nc6 Bc4",
+    "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq -",
+    "e2e4 e7e5 g1f3 b8c6 f1c4",
+  ]);
   const wasm = await readFile(path.join(out, "engine/stockfish-19-lite-single.wasm"));
   assert.ok(WebAssembly.validate(wasm));
   const notices = await readFile(path.join(out, "THIRD_PARTY.md"), "utf8");

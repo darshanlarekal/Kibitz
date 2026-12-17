@@ -1,13 +1,15 @@
 # Disclaimer and Fair Play
 
-Kibitz is a local chess analysis and study tool. It is not intended for live
-assistance in rated games, tournaments, or any game where outside help is not
-allowed.
+Kibitz is a local chess analysis and study tool. It is not intended for
+engine or opening assistance in rated games, tournaments, or any game where
+outside help is not allowed.
 
 ## Fair play
 
-- Do not use engine hints during live or rated games on lichess, chess.com,
-  or any other platform.
+- Do not use engine hints or opening guidance in rated games, tournaments, or
+  any game where outside help is not allowed on lichess, chess.com, or any
+  other platform. Opening focus is for unrated practice and study only where
+  the platform permits it.
 - Respect your opponents and the rules of the site you are using.
 - Use Kibitz for post-game review, analysis boards, puzzles, unrated
   practice, and study.

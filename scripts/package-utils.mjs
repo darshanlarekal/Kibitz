@@ -18,6 +18,7 @@ const RUNTIME_FILES = [
   "engine-host.js",
   "offscreen.html",
   "offscreen.js",
+  "opening-guide.js",
   "popup.html",
   "popup.css",
   "popup.js",
@@ -42,6 +43,37 @@ export async function readProject() {
   return { manifest, pkg };
 }
 
+let openingBookPromise = null;
+
+export async function openingBookText() {
+  if (!openingBookPromise) {
+    openingBookPromise = (async () => {
+      const [{ OPENING_BOOK_TSV }, { Chess }] = await Promise.all([
+        import("../training/openings-data.js"),
+        import("chess.js"),
+      ]);
+      const rows = [];
+      for (const row of OPENING_BOOK_TSV.split("\n")) {
+        if (!row) continue;
+        const [eco, name, movesText, position] = row.split("\t");
+        const moves = movesText.split(" ");
+        const chess = new Chess();
+        const ucis = moves.map((san) => {
+          const move = chess.move(san, { strict: true });
+          if (!move) throw new Error(`Illegal opening book move ${san} in ${name}`);
+          return `${move.from}${move.to}${move.promotion ?? ""}`;
+        });
+        rows.push([eco, name, movesText, position, ucis.join(" ")].join("\t"));
+      }
+      return `${rows.join("\n")}\n`;
+    })().catch((error) => {
+      openingBookPromise = null;
+      throw error;
+    });
+  }
+  return openingBookPromise;
+}
+
 export async function stage(out, manifest) {
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
@@ -57,6 +89,8 @@ export async function stage(out, manifest) {
   for (const notice of ["LICENSE", "THIRD_PARTY.md"]) await cp(path.join(root, notice), path.join(out, notice));
   await cp(path.join(root, "node_modules", "stockfish", "Copying.txt"), path.join(out, "Stockfish-LICENSE.txt"));
   await cp(path.join(root, "node_modules", "chess.js", "LICENSE"), path.join(out, "CHESSJS-LICENSE.txt"));
+  await cp(path.join(root, "training", "openings-LICENSE.txt"), path.join(out, "OPENINGS-LICENSE.txt"));
+  await writeFile(path.join(out, "openings-book.tsv"), await openingBookText());
   await writeFile(path.join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 

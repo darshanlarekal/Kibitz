@@ -11,10 +11,13 @@ or remote Kibitz service.
 - Stockfish Lite can run from the bundled engine inside the extension without
   a local server or network request. The built-in engine stays in the browser
   process.
+- Opening focus uses the bundled Lichess opening book shipped inside the
+  extension package. Computing progress and directions stays in the browser
+  process and sends nothing to the local server or network.
 - The server passes positions to engines running on the same machine:
   Stockfish, lc0, or Maia 3.
-- Engine settings, depth, color, and panel position are stored in browser
-  extension storage. The overlay also keeps a copy in the site's
+- Engine settings, depth, color, opening focus, and panel position are stored
+  in browser extension storage. The overlay also keeps a copy in the site's
   `localStorage` so it can load quickly. Kibitz does not sync these settings
   to a server.
 - The hosted site installs a service worker that caches its static files,

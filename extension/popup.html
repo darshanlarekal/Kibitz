@@ -117,6 +117,19 @@
       </label>
     </section>
 
+    <section class="group" id="opening-focus">
+      <h2>Opening focus</h2>
+      <p class="note opening-warning">Unrated games and study only. Do not use opening guidance in rated games.</p>
+      <label class="label" for="opening-search">Choose an opening</label>
+      <input id="opening-search" class="opening-search" type="search" placeholder="Italian, Najdorf, C60" maxlength="80" autocomplete="off">
+      <div class="opening-results" id="opening-results" hidden></div>
+      <div class="opening-selected" id="opening-selected" hidden>
+        <span id="opening-selected-text"></span>
+        <button type="button" class="foot-btn" id="opening-clear">Clear</button>
+      </div>
+      <p class="note" id="opening-note" role="status"></p>
+    </section>
+
     <div class="group" role="group" aria-label="Diagnostics" aria-describedby="diagnostics-note">
       <div class="diagnostic-actions">
         <button type="button" class="confirm-btn" id="copy-diagnostics">Copy diagnostics</button>
@@ -127,7 +140,7 @@
     </div>
   </main>
 
-  <p class="disclaimer">For analysis and unrated play. Do not use engine help in ranked games.</p>
+  <p class="disclaimer">For analysis and unrated play only. Do not use engine or opening guidance in rated games.</p>
 
   <footer class="foot">
     <span id="version">Kibitz</span>
