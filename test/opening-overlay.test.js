@@ -277,6 +277,15 @@ for (const site of ["lichess", "chess.com"]) {
     const bookPaths = svg.children.filter((child) => child.getAttribute("data-kibitz-book-arrow") === "1");
     assert.ok(bookPaths.length > 0);
     assert.ok(bookPaths.some((path) => String(path.getAttribute("stroke-dasharray")).includes("0.16 0.08")));
+
+    page.env.__kibitzOverlay.draw({
+      turn: "w",
+      lines: [{ uci: "e2e4", san: "e4", text: "+0.3", rank: 1 }],
+    });
+    const hintIndex = svg.children.findIndex((child) => child.getAttribute("stroke") === "#94c74e");
+    const bookIndex = svg.children.findIndex((child) => child.getAttribute("data-kibitz-book-arrow") === "1");
+    assert.ok(hintIndex >= 0);
+    assert.ok(bookIndex > hintIndex);
   });
 
   test(`${site}: opening focus lists directions after a deviation and applies a chosen direction`, async () => {

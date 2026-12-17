@@ -730,7 +730,6 @@
     const turn = data.turn;
     const black = isFlipped(board);
     updateOdds(data, black);
-    drawOpeningArrow(svg);
     if (turn && !coachable(board, turn)) return true;
 
     const lines = (data.lines && data.lines.length ? data.lines : data.best ? [data.best] : []).filter(
@@ -739,6 +738,7 @@
     const shown = lines.slice(0, RANKS.length);
     const palette = activePalette();
     shown.forEach((line, index) => drawArrow(svg, line.uci, black, line.rank || index + 1, palette));
+    drawOpeningArrow(svg);
     shown.forEach((line, index) => {
       const rank = line.rank || index + 1;
       drawChip(svg, line, "ok", rank, RANKS[rank - 1][palette]);
