@@ -17,6 +17,45 @@ for (const line of OPENING_BOOK_TSV.split("\n")) {
   byPosition.set(position, entry);
 }
 
+function normalizeSan(value) {
+  if (typeof value !== "string") return "";
+  return value
+    .trim()
+    .replace(/^\d+\.+\s*/, "")
+    .replace(/[!?]+$/g, "")
+    .replace(/[+#]+$/g, "")
+    .replace(/\s*e\.p\.$/i, "")
+    .replace(/0/g, "O");
+}
+
+// Prefix lookup for every position represented in the book. This lets a
+// continuation inherit a name when the exact child position is only named
+// deeper in a longer line (for example 2.exd5 after 1.e4 d5).
+const prefixChildren = new Map();
+for (const entry of entries) {
+  const line = entry.moves.split(/\s+/).map(normalizeSan).filter(Boolean);
+  for (let index = 0; index < line.length; index++) {
+    const key = line.slice(0, index).join("\u0000");
+    let next = prefixChildren.get(key);
+    if (!next) {
+      next = new Map();
+      prefixChildren.set(key, next);
+    }
+    let info = next.get(line[index]);
+    if (!info) {
+      info = { count: 0, exact: null, shortest: null, shortestLength: Infinity };
+      next.set(line[index], info);
+    }
+    info.count++;
+    if (index === line.length - 1) {
+      if (!info.exact) info.exact = entry;
+    } else if (line.length < info.shortestLength) {
+      info.shortest = entry;
+      info.shortestLength = line.length;
+    }
+  }
+}
+
 function positionKeyFromChess(chess) {
   return chess.fen().split(" ").slice(0, 4).join(" ");
 }
@@ -36,28 +75,23 @@ function positionKeyFromFen(fen) {
   return fields.slice(0, 4).join(" ");
 }
 
-function continuationFromMove(move) {
+function continuationFromMove(move, nextBook, baseName, baseEco) {
   const child = byPosition.get(move.after.split(" ").slice(0, 4).join(" "));
-  return {
-    san: move.san,
-    name: child ? child.name : null,
-    eco: child ? child.eco : null,
-  };
+  if (child) return { san: move.san, name: child.name, eco: child.eco };
+  if (!nextBook) return { san: move.san, name: null, eco: null };
+  const info = nextBook.get(normalizeSan(move.san));
+  if (!info) return { san: move.san, name: null, eco: null };
+  if (info.exact) return { san: move.san, name: info.exact.name, eco: info.exact.eco };
+  const name = baseName ?? info.shortest?.name ?? null;
+  const eco = baseEco ?? info.shortest?.eco ?? null;
+  return name && eco
+    ? { san: move.san, name, eco }
+    : { san: move.san, name: null, eco: null };
 }
 
 export function explore(fen, history = []) {
   const chess = new Chess(fen);
   const current = byPosition.get(positionKeyFromChess(chess));
-  const continuations = chess.moves({ verbose: true }).map(continuationFromMove);
-
-  if (current) {
-    return {
-      name: current.name,
-      eco: current.eco,
-      exact: true,
-      continuations,
-    };
-  }
 
   let parent = null;
   if (Array.isArray(history)) {
@@ -72,6 +106,30 @@ export function explore(fen, history = []) {
         break;
       }
     }
+  }
+
+  let prefix = null;
+  if (current && typeof current.moves === "string") {
+    prefix = current.moves.split(/\s+/).map(normalizeSan).filter(Boolean);
+  } else if (Array.isArray(history) && history.length) {
+    prefix = history
+      .map((record) => (typeof record === "string" ? record : record?.san))
+      .map(normalizeSan)
+      .filter(Boolean);
+  }
+  const nextBook = prefix?.length ? prefixChildren.get(prefix.join("\u0000")) : null;
+  const baseName = current?.name ?? parent?.name ?? null;
+  const baseEco = current?.eco ?? parent?.eco ?? null;
+  const continuations = chess.moves({ verbose: true })
+    .map((move) => continuationFromMove(move, nextBook, baseName, baseEco));
+
+  if (current) {
+    return {
+      name: current.name,
+      eco: current.eco,
+      exact: true,
+      continuations,
+    };
   }
 
   return {

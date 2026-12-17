@@ -243,18 +243,43 @@
       if (!san) continue;
       let candidate = candidates.get(san);
       if (!candidate) {
-        candidate = { san, name: null, eco: null, uci: "", count: 0, order: candidates.size };
+        candidate = {
+          san,
+          name: null,
+          eco: null,
+          uci: "",
+          count: 0,
+          order: candidates.size,
+          fallbackName: null,
+          fallbackEco: null,
+          fallbackLength: Infinity,
+        };
         candidates.set(san, candidate);
       }
       candidate.count++;
-      if (entry.moves.length === nextLength && !candidate.name) {
-        candidate.name = entry.name;
-        candidate.eco = entry.eco;
-        candidate.uci = entry.ucis[played.length] || "";
+      if (!candidate.uci) candidate.uci = entry.ucis[played.length] || "";
+      if (entry.moves.length === nextLength) {
+        if (!candidate.name) {
+          candidate.name = entry.name;
+          candidate.eco = entry.eco;
+        }
+      } else if (entry.moves.length < candidate.fallbackLength) {
+        candidate.fallbackLength = entry.moves.length;
+        candidate.fallbackName = entry.name;
+        candidate.fallbackEco = entry.eco;
       }
     }
     const continuations = [...candidates.values()]
-      .filter(candidate => candidate.name && candidate.eco)
+      .map(({ san, name, eco, fallbackName, fallbackEco, uci, count, order }) => {
+        // A continuation can be named only deeper in the book (for example
+        // exd5 after 1.e4 d5). Keep it visible rather than dropping it.
+        const resolvedName = name || exactEntry?.name || fallbackName;
+        const resolvedEco = eco || exactEntry?.eco || fallbackEco;
+        return resolvedName && resolvedEco
+          ? { san, name: resolvedName, eco: resolvedEco, uci, count, order }
+          : null;
+      })
+      .filter(Boolean)
       .sort((a, b) => b.count - a.count || a.order - b.order)
       .map(({ san, name, eco, uci }) => ({ san, name, eco, uci }));
     let current = exactEntry;
@@ -283,10 +308,13 @@
     const target = [...played, san];
     let ucis = [];
     if (book && Array.isArray(book.entries)) {
+      // The target line may only exist as a prefix of a deeper named line.
       const entry = book.entries.find(candidate =>
-        candidate.moves.length === target.length && startsWith(candidate.moves, target)
+        candidate.ucis.length === candidate.moves.length &&
+        candidate.moves.length >= target.length &&
+        startsWith(candidate.moves, target)
       );
-      if (entry && entry.ucis.length === target.length) ucis = entry.ucis.slice();
+      if (entry) ucis = entry.ucis.slice(0, target.length);
     }
     if (!ucis.length && played.length === 0 && typeof choice.uci === "string" && UCI_PATTERN.test(choice.uci)) {
       ucis = [choice.uci];

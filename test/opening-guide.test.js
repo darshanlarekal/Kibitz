@@ -60,6 +60,33 @@ test("parseBook and searchOpenings use the bundled Lichess book", () => {
   assert.throws(() => guide.parseBook("\n\n"), /empty/);
 });
 
+test("bookPosition keeps continuations named only deeper in the book", () => {
+  const { guide } = loadGuide();
+  const book = guide.parseBook(OPENING_BOOK_TSV);
+  const afterD5 = guide.bookPosition(book, ["e4", "d5"], "");
+  assert.equal(afterD5.name, "Scandinavian Defense");
+  assert.equal(afterD5.eco, "B01");
+  const choices = guide.directionChoices(afterD5, 8);
+  assert.equal(choices[0].san, "exd5");
+  assert.equal(choices[0].name, "Scandinavian Defense");
+  assert.equal(choices[0].eco, "B01");
+  assert.ok(choices.some((choice) => choice.san === "Nc3"));
+
+  const deepBook = guide.parseBook([
+    "B01\tScandinavian Defense\te4 d5\tposition-six b KQkq -\te2e4 d7d5",
+    "B01\tScandinavian Defense: Main Line\te4 d5 exd5 Qxd5 Nc3 Qa5\tposition-seven w KQkq -\te2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
+  ].join("\n"));
+  const deepChoices = guide.directionChoices(guide.bookPosition(deepBook, ["e4", "d5"], ""), 8);
+  assert.equal(deepChoices[0].san, "exd5");
+  assert.equal(deepChoices[0].uci, "e4d5");
+  assert.deepEqual(plain(guide.focusFromDirection(deepBook, ["e4", "d5"], deepChoices[0])), {
+    name: "Scandinavian Defense",
+    eco: "B01",
+    moves: ["e4", "d5", "exd5"],
+    ucis: ["e2e4", "d7d5", "e4d5"],
+  });
+});
+
 test("parseBook keeps only valid UCI move sequences and bookPosition returns named continuations", () => {
   const { guide } = loadGuide();
   const book = guide.parseBook(ITALIAN_TSV);

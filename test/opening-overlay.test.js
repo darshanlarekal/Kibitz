@@ -18,6 +18,8 @@ const BOOK_TSV = [
   "C55\tItalian Game: Two Knights Defense\te4 e5 Nf3 Nc6 Bc4 Nf6\tposition-three w KQkq -\te2e4 e7e5 g1f3 b8c6 f1c4 g8f6",
   "B20\tSicilian Defense\te4 c5\tposition-four b KQkq -\te2e4 c7c5",
   "B27\tSicilian Defense\te4 c5 Nf3\tposition-five b KQkq -\te2e4 c7c5 g1f3",
+  "B01\tScandinavian Defense\te4 d5\tposition-six b KQkq -\te2e4 d7d5",
+  "B01\tScandinavian Defense: Mieses-Kotrč Variation\te4 d5 exd5 Qxd5\tposition-seven w KQkq -\te2e4 d7d5 e4d5 d8d5",
 ].join("\n");
 
 const ITALIAN = {
@@ -355,6 +357,31 @@ for (const site of ["lichess", "chess.com"]) {
     assert.equal(page.data["kibitz.config"].openingFocus.eco, "B27");
     assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B27 · Sicilian Defense");
     assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "On line · Play Nf3 (2/3)");
+    const bookPaths = page.body.querySelector("svg.kibitz-overlay").children
+      .filter((child) => child.getAttribute("data-kibitz-book-arrow") === "1");
+    assert.ok(bookPaths.length > 0);
+  });
+
+  test(`${site}: a continuation named only deeper in the book is selectable`, async () => {
+    const chess = new Chess();
+    chess.move("e4");
+    chess.move("d5");
+    const page = makePage(site, { fen: chess.fen(), moves: ["e4", "d5"], openingFocus: null });
+    await flush();
+    const panel = page.body.querySelector(".kibitz-panel");
+    assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B01 · Scandinavian Defense");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "Choose an opening from here:");
+    const choices = panel.querySelector(".kibitz-opening-choices");
+    const exd5 = choices.children.find((button) => button.textContent === "exd5 · B01 Scandinavian Defense");
+    assert.ok(exd5);
+    exd5.dispatchEvent(new Event("click"));
+    await flush();
+    const saved = page.data["kibitz.config"].openingFocus;
+    assert.equal(saved.eco, "B01");
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.moves)), ["e4", "d5", "exd5"]);
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.ucis)), ["e2e4", "d7d5", "e4d5"]);
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "On line · Play exd5 (2/3)");
+    page.env.__kibitzOverlay.draw({ turn: "w", eval: null });
     const bookPaths = page.body.querySelector("svg.kibitz-overlay").children
       .filter((child) => child.getAttribute("data-kibitz-book-arrow") === "1");
     assert.ok(bookPaths.length > 0);

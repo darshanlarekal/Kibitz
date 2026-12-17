@@ -39,14 +39,17 @@ function assertLegalContinuations(fen, result) {
     assert.deepEqual(Object.keys(continuation).sort(), ["eco", "name", "san"]);
     const move = legalBySan.get(continuation.san);
     assert.ok(move, `illegal continuation ${continuation.san}`);
-    const child = explore(move.after);
     if (continuation.name === null) {
       assert.equal(continuation.eco, null);
-      assert.equal(child.exact, false);
     } else {
-      assert.equal(child.exact, true);
-      assert.equal(child.name, continuation.name);
-      assert.equal(child.eco, continuation.eco);
+      assert.equal(typeof continuation.eco, "string");
+      const child = explore(move.after);
+      // A continuation can be named by a deeper book line even when no exact
+      // child entry exists for its position.
+      if (child.exact) {
+        assert.equal(child.name, continuation.name);
+        assert.equal(child.eco, continuation.eco);
+      }
     }
   }
 }
@@ -113,6 +116,23 @@ test("known opening lines resolve exact names, ECO codes, and named continuation
     eco: "B27",
   });
   assertLegalContinuations(studyOf(["e4", "c5"]).chess.fen(), sicilian);
+});
+
+test("continuations named only deeper in the book stay available", () => {
+  const afterD5 = exploreLine(["e4", "d5"]);
+  const bySan = new Map(afterD5.continuations.map((move) => [move.san, move]));
+  assert.deepEqual(bySan.get("exd5"), {
+    san: "exd5",
+    name: "Scandinavian Defense",
+    eco: "B01",
+  });
+  assert.deepEqual(bySan.get("Nc3"), {
+    san: "Nc3",
+    name: "Scandinavian Defense",
+    eco: "B01",
+  });
+  assert.equal(bySan.get("d3").name, null);
+  assertLegalContinuations(studyOf(["e4", "d5"]).chess.fen(), afterD5);
 });
 
 test("transpositions resolve by position, including across move numbers", () => {
