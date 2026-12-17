@@ -188,11 +188,28 @@
     return turn === myColor(board) || Boolean(config.showOpponent);
   }
 
+  function moveElements() {
+    const tree = document.querySelector(".tview2");
+    if (tree) {
+      const treeMoves = [...tree.querySelectorAll("move")];
+      if (treeMoves.length) return treeMoves;
+    }
+    // Lichess obfuscates the live round move list tags and active class.
+    const live = [...document.querySelectorAll("DV2X aux8")];
+    if (live.length) return live;
+    const legacy = [...document.querySelectorAll("move")];
+    if (legacy.length) return legacy;
+    return [...document.querySelectorAll("aux8")];
+  }
+
+  function isActiveMove(move) {
+    return Boolean(move.classList?.contains?.("active") || move.classList?.contains?.("bfCf"));
+  }
+
   function viewingHistory() {
-    const scope = document.querySelector(".tview2") || document;
-    const moves = [...scope.querySelectorAll("move")];
+    const moves = moveElements();
     if (!moves.length) return false;
-    const active = moves.filter((move) => move.classList.contains("active")).pop();
+    const active = moves.filter(isActiveMove).pop();
     if (active) return moves.indexOf(active) !== moves.length - 1;
     // On a live game returning to the initial position leaves no active move,
     // but the move list is non-empty and the board is back at the setup.
@@ -559,15 +576,17 @@
   }
 
   function readMoves(atStart = false) {
-    const scope = document.querySelector(".tview2") || document;
-    const moves = [...scope.querySelectorAll("move")];
+    const moves = moveElements();
     if (!moves.length) return [];
-    const active = moves.filter((move) => move.classList.contains("active")).pop();
+    const active = moves.filter(isActiveMove).pop();
     if (atStart && !active) return [];
     const upto = active ? moves.indexOf(active) + 1 : moves.length;
     return moves
       .slice(0, upto)
-      .map((move) => (move.querySelector("san")?.textContent || move.textContent).trim().replace(/[!?]+$/, ""))
+      .map((move) => (move.querySelector("san")?.textContent || move.textContent || "")
+        .trim()
+        .replace(/\s*½\?$/, "")
+        .replace(/[!?]+$/, ""))
       .filter(Boolean);
   }
 
