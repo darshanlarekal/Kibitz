@@ -3,6 +3,15 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Opening focus in Play: search the bundled opening book by name or ECO from
+  setup, follow the selected line with next-move guidance, optionally let
+  Stockfish follow book replies, and choose a new named direction when the
+  opponent leaves the line.
+
 ## [1.0.0] - 2026-12-15
 
 ### Added

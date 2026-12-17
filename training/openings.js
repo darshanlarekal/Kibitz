@@ -4,6 +4,7 @@ import { OPENING_BOOK_TSV } from "./openings-data.js";
 // Parse the compact bundled table once so lookups are synchronous and offline.
 const entries = [];
 const byPosition = new Map();
+const replyCache = new Map();
 for (const line of OPENING_BOOK_TSV.split("\n")) {
   if (!line) continue;
   const [eco, name, movesText, position] = line.split("\t");
@@ -125,6 +126,38 @@ function matchScore(row, query, tokens) {
   if (tokens.every((token) => words.some((word) => word.startsWith(token)))) return 4;
   if (row.name.includes(query)) return 5;
   return 6;
+}
+
+// The most common next book move among lines that begin with the exact
+// played SAN sequence. Used when the player asks the opponent to follow
+// the opening book after selecting a direction.
+export function bookReply(moves) {
+  if (!Array.isArray(moves) || moves.length === 0 || !moves.every(san => typeof san === "string" && san)) {
+    return null;
+  }
+  const key = moves.join("\u0000");
+  if (replyCache.has(key)) return replyCache.get(key);
+  const counts = new Map();
+  let best = null;
+  for (const entry of entries) {
+    const line = entry.moves.split(" ");
+    if (line.length <= moves.length) continue;
+    let match = true;
+    for (let i = 0; i < moves.length; i++) {
+      if (line[i] !== moves[i]) {
+        match = false;
+        break;
+      }
+    }
+    if (!match) continue;
+    const next = line[moves.length];
+    if (!next) continue;
+    const count = (counts.get(next) ?? 0) + 1;
+    counts.set(next, count);
+    if (best === null || count > counts.get(best)) best = next;
+  }
+  replyCache.set(key, best);
+  return best;
 }
 
 export function searchOpenings(query, limit = 10) {

@@ -3,7 +3,7 @@ import test from "node:test";
 import { Chess } from "chess.js";
 import { Study } from "../study.js";
 import { OPENING_BOOK_SOURCE } from "../training/openings-data.js";
-import { explore, searchOpenings } from "../training/openings.js";
+import { bookReply, explore, searchOpenings } from "../training/openings.js";
 
 function studyOf(moves) {
   const study = new Study(new Chess());
@@ -347,6 +347,18 @@ test("searchOpenings finds names and ECO codes with legal, loadable lines", () =
   const originalLength = first[0].moves.length;
   first[0].moves.push("h3");
   assert.equal(searchOpenings("Najdorf", 1)[0].moves.length, originalLength);
+});
+
+test("bookReply picks the most common continuation after an exact move prefix", () => {
+  assert.equal(bookReply(["e4", "e5", "Nf3", "Nc6", "Bc4"]), "Bc5");
+  assert.equal(bookReply(["e4", "e5"]), "Nf3");
+  assert.equal(bookReply(["d4", "d5", "c4"]), "e6");
+  assert.equal(bookReply(["e4", "e4"]), null);
+  assert.equal(bookReply(["a3", "a6", "h3"]), null);
+  assert.equal(bookReply([]), null);
+  assert.equal(bookReply(null), null);
+  assert.equal(bookReply(["e4", 5]), null);
+  assert.equal(bookReply(["e4 e5"]), null);
 });
 
 test("bundled book carries CC0 license and pinned source revision", () => {

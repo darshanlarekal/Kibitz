@@ -73,8 +73,9 @@
 - Local analysis: the extension talks to your engine at `127.0.0.1:4173` when
   it is available and to the built-in Lite engine otherwise. The standalone
   board uses Stockfish in the browser. AI explanations are optional and off by default.
-- **Play Stockfish** on the standalone board with four levels, live coach
-  hints and move verdicts, takeback, resignation and Review game.
+- **Play Stockfish** on the standalone board with four levels, optional
+  opening focus, live coach hints and move verdicts, takeback, resignation and
+  Review game.
 - Copy PGN and position links from the standalone board.
 - **Open in Kibitz Web** from the Lichess or Chess.com K panel with the current
   position in the URL fragment.
@@ -728,7 +729,21 @@ optional **Show best move** hint and arrow while it is your turn.
 the result, **New game** starts over with the current settings, and
 **Review game** opens the finished line in Review with the result kept for
 PGN export. While Play is active, the board’s New game, Undo and Flip
-controls work with the game instead of the previous study line.
+ controls work with the game instead of the previous study line.
+
+**Opening focus** is optional. Search the bundled opening book by name or ECO
+code in Play setup and choose a line such as `Italian Game` (`C50`). During
+the game, the opening card shows whether you are on the selected line and the
+next book move. **Play** on that card follows the line. With **Opponent
+follows book moves** enabled, Stockfish plays the book replies while they are
+available; turn it off to face normal Stockfish while the coach still guides
+your opening moves.
+
+If you or the opponent leave the selected line, the card shows the current
+opening and **Choose a named direction** lists the book continuations from
+the board. Picking one plays that move and makes it your new focus. Once no
+named continuations remain, Play falls back to normal Stockfish analysis.
+**Stop focus** hides the card and continues the game normally.
 
 ### Review a game
 
