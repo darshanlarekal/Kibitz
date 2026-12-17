@@ -3,7 +3,7 @@ import test from "node:test";
 import { Chess } from "chess.js";
 import { Study } from "../study.js";
 import { OPENING_BOOK_SOURCE } from "../training/openings-data.js";
-import { explore, searchOpenings } from "../training/openings.js";
+import { bookReply, explore, searchOpenings } from "../training/openings.js";
 
 function studyOf(moves) {
   const study = new Study(new Chess());
@@ -39,14 +39,17 @@ function assertLegalContinuations(fen, result) {
     assert.deepEqual(Object.keys(continuation).sort(), ["eco", "name", "san"]);
     const move = legalBySan.get(continuation.san);
     assert.ok(move, `illegal continuation ${continuation.san}`);
-    const child = explore(move.after);
     if (continuation.name === null) {
       assert.equal(continuation.eco, null);
-      assert.equal(child.exact, false);
     } else {
-      assert.equal(child.exact, true);
-      assert.equal(child.name, continuation.name);
-      assert.equal(child.eco, continuation.eco);
+      assert.equal(typeof continuation.eco, "string");
+      const child = explore(move.after);
+      // A continuation can be named by a deeper book line even when no exact
+      // child entry exists for its position.
+      if (child.exact) {
+        assert.equal(child.name, continuation.name);
+        assert.equal(child.eco, continuation.eco);
+      }
     }
   }
 }
@@ -113,6 +116,23 @@ test("known opening lines resolve exact names, ECO codes, and named continuation
     eco: "B27",
   });
   assertLegalContinuations(studyOf(["e4", "c5"]).chess.fen(), sicilian);
+});
+
+test("continuations named only deeper in the book stay available", () => {
+  const afterD5 = exploreLine(["e4", "d5"]);
+  const bySan = new Map(afterD5.continuations.map((move) => [move.san, move]));
+  assert.deepEqual(bySan.get("exd5"), {
+    san: "exd5",
+    name: "Scandinavian Defense",
+    eco: "B01",
+  });
+  assert.deepEqual(bySan.get("Nc3"), {
+    san: "Nc3",
+    name: "Scandinavian Defense",
+    eco: "B01",
+  });
+  assert.equal(bySan.get("d3").name, null);
+  assertLegalContinuations(studyOf(["e4", "d5"]).chess.fen(), afterD5);
 });
 
 test("transpositions resolve by position, including across move numbers", () => {
@@ -347,6 +367,18 @@ test("searchOpenings finds names and ECO codes with legal, loadable lines", () =
   const originalLength = first[0].moves.length;
   first[0].moves.push("h3");
   assert.equal(searchOpenings("Najdorf", 1)[0].moves.length, originalLength);
+});
+
+test("bookReply picks the most common continuation after an exact move prefix", () => {
+  assert.equal(bookReply(["e4", "e5", "Nf3", "Nc6", "Bc4"]), "Bc5");
+  assert.equal(bookReply(["e4", "e5"]), "Nf3");
+  assert.equal(bookReply(["d4", "d5", "c4"]), "e6");
+  assert.equal(bookReply(["e4", "e4"]), null);
+  assert.equal(bookReply(["a3", "a6", "h3"]), null);
+  assert.equal(bookReply([]), null);
+  assert.equal(bookReply(null), null);
+  assert.equal(bookReply(["e4", 5]), null);
+  assert.equal(bookReply(["e4 e5"]), null);
 });
 
 test("bundled book carries CC0 license and pinned source revision", () => {

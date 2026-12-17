@@ -4,6 +4,7 @@ import { OPENING_BOOK_TSV } from "./openings-data.js";
 // Parse the compact bundled table once so lookups are synchronous and offline.
 const entries = [];
 const byPosition = new Map();
+const replyCache = new Map();
 for (const line of OPENING_BOOK_TSV.split("\n")) {
   if (!line) continue;
   const [eco, name, movesText, position] = line.split("\t");
@@ -14,6 +15,45 @@ for (const line of OPENING_BOOK_TSV.split("\n")) {
   };
   entries.push(entry);
   byPosition.set(position, entry);
+}
+
+function normalizeSan(value) {
+  if (typeof value !== "string") return "";
+  return value
+    .trim()
+    .replace(/^\d+\.+\s*/, "")
+    .replace(/[!?]+$/g, "")
+    .replace(/[+#]+$/g, "")
+    .replace(/\s*e\.p\.$/i, "")
+    .replace(/0/g, "O");
+}
+
+// Prefix lookup for every position represented in the book. This lets a
+// continuation inherit a name when the exact child position is only named
+// deeper in a longer line (for example 2.exd5 after 1.e4 d5).
+const prefixChildren = new Map();
+for (const entry of entries) {
+  const line = entry.moves.split(/\s+/).map(normalizeSan).filter(Boolean);
+  for (let index = 0; index < line.length; index++) {
+    const key = line.slice(0, index).join("\u0000");
+    let next = prefixChildren.get(key);
+    if (!next) {
+      next = new Map();
+      prefixChildren.set(key, next);
+    }
+    let info = next.get(line[index]);
+    if (!info) {
+      info = { count: 0, exact: null, shortest: null, shortestLength: Infinity };
+      next.set(line[index], info);
+    }
+    info.count++;
+    if (index === line.length - 1) {
+      if (!info.exact) info.exact = entry;
+    } else if (line.length < info.shortestLength) {
+      info.shortest = entry;
+      info.shortestLength = line.length;
+    }
+  }
 }
 
 function positionKeyFromChess(chess) {
@@ -35,28 +75,23 @@ function positionKeyFromFen(fen) {
   return fields.slice(0, 4).join(" ");
 }
 
-function continuationFromMove(move) {
+function continuationFromMove(move, nextBook, baseName, baseEco) {
   const child = byPosition.get(move.after.split(" ").slice(0, 4).join(" "));
-  return {
-    san: move.san,
-    name: child ? child.name : null,
-    eco: child ? child.eco : null,
-  };
+  if (child) return { san: move.san, name: child.name, eco: child.eco };
+  if (!nextBook) return { san: move.san, name: null, eco: null };
+  const info = nextBook.get(normalizeSan(move.san));
+  if (!info) return { san: move.san, name: null, eco: null };
+  if (info.exact) return { san: move.san, name: info.exact.name, eco: info.exact.eco };
+  const name = baseName ?? info.shortest?.name ?? null;
+  const eco = baseEco ?? info.shortest?.eco ?? null;
+  return name && eco
+    ? { san: move.san, name, eco }
+    : { san: move.san, name: null, eco: null };
 }
 
 export function explore(fen, history = []) {
   const chess = new Chess(fen);
   const current = byPosition.get(positionKeyFromChess(chess));
-  const continuations = chess.moves({ verbose: true }).map(continuationFromMove);
-
-  if (current) {
-    return {
-      name: current.name,
-      eco: current.eco,
-      exact: true,
-      continuations,
-    };
-  }
 
   let parent = null;
   if (Array.isArray(history)) {
@@ -71,6 +106,30 @@ export function explore(fen, history = []) {
         break;
       }
     }
+  }
+
+  let prefix = null;
+  if (current && typeof current.moves === "string") {
+    prefix = current.moves.split(/\s+/).map(normalizeSan).filter(Boolean);
+  } else if (Array.isArray(history) && history.length) {
+    prefix = history
+      .map((record) => (typeof record === "string" ? record : record?.san))
+      .map(normalizeSan)
+      .filter(Boolean);
+  }
+  const nextBook = prefix?.length ? prefixChildren.get(prefix.join("\u0000")) : null;
+  const baseName = current?.name ?? parent?.name ?? null;
+  const baseEco = current?.eco ?? parent?.eco ?? null;
+  const continuations = chess.moves({ verbose: true })
+    .map((move) => continuationFromMove(move, nextBook, baseName, baseEco));
+
+  if (current) {
+    return {
+      name: current.name,
+      eco: current.eco,
+      exact: true,
+      continuations,
+    };
   }
 
   return {
@@ -125,6 +184,38 @@ function matchScore(row, query, tokens) {
   if (tokens.every((token) => words.some((word) => word.startsWith(token)))) return 4;
   if (row.name.includes(query)) return 5;
   return 6;
+}
+
+// The most common next book move among lines that begin with the exact
+// played SAN sequence. Used when the player asks the opponent to follow
+// the opening book after selecting a direction.
+export function bookReply(moves) {
+  if (!Array.isArray(moves) || moves.length === 0 || !moves.every(san => typeof san === "string" && san)) {
+    return null;
+  }
+  const key = moves.join("\u0000");
+  if (replyCache.has(key)) return replyCache.get(key);
+  const counts = new Map();
+  let best = null;
+  for (const entry of entries) {
+    const line = entry.moves.split(" ");
+    if (line.length <= moves.length) continue;
+    let match = true;
+    for (let i = 0; i < moves.length; i++) {
+      if (line[i] !== moves[i]) {
+        match = false;
+        break;
+      }
+    }
+    if (!match) continue;
+    const next = line[moves.length];
+    if (!next) continue;
+    const count = (counts.get(next) ?? 0) + 1;
+    counts.set(next, count);
+    if (best === null || count > counts.get(best)) best = next;
+  }
+  replyCache.set(key, best);
+  return best;
 }
 
 export function searchOpenings(query, limit = 10) {

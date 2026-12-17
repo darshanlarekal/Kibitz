@@ -101,9 +101,11 @@ function makePage(site, path = SITES[site].live) {
       board = next;
     },
     navigate(next) { location.pathname = next; },
-    setMoves(list) {
-      moves = list.map((textContent) => ({
-        textContent, classList: { contains: () => false }, querySelector: () => null,
+    setMoves(list, activeIndex = -1) {
+      moves = list.map((textContent, index) => ({
+        textContent,
+        classList: { contains: (name) => name === "active" && index === activeIndex },
+        querySelector: () => null,
       }));
     },
     advance(ms) { now += ms; },
@@ -252,6 +254,80 @@ for (const site of Object.keys(SITES)) {
     assert.equal(result.boardFen, boardFen(AFTER_NF3, "b"));
     assert.deepEqual([...result.moves], ["e4", "e5", "Nf3"]);
   });
+
+  if (site === "lichess") {
+    const obfuscatedMoves = (list, activeIndex) => list.map((san, index) => ({
+      textContent: san,
+      classList: { contains: (name) => name === "bfCf" && index === activeIndex },
+      querySelector: () => null,
+    }));
+
+    test("lichess: reads the obfuscated live move list and its active ply", () => {
+      const { page, overlay } = open(site, AFTER_NF3, { lastMove: ["g1", "f3"] });
+      let moves = obfuscatedMoves(["e4", "e5", "Nf3", "Nf6"], 2);
+      const original = page.document.querySelectorAll;
+      page.document.querySelectorAll = (selector) => {
+        if (selector === "DV2X aux8") return moves;
+        if (selector === "aux8, move") return [];
+        return original(selector);
+      };
+      const before = overlay.position();
+      assert.equal(before.boardFen, boardFen(AFTER_NF3, "b"));
+      assert.deepEqual([...before.moves], ["e4", "e5", "Nf3"]);
+      const clock = {
+        textContent: "0:07",
+        classList: { contains: (name) => name === "rclock-white" },
+      };
+      const query = page.document.querySelector;
+      page.document.querySelector = (selector) =>
+        selector === ".rclock.running" ? clock : query.call(page.document, selector);
+      assert.equal(overlay.runningClock(), null);
+
+      moves = obfuscatedMoves(["e4", "e5", "Nf3", "Nf6"], 3);
+      page.replace(makeBoard(site, AFTER_NF6, { lastMove: ["g8", "f6"] }));
+      const after = overlay.position();
+      assert.equal(after.boardFen, boardFen(AFTER_NF6, "w"));
+      assert.deepEqual([...after.moves], ["e4", "e5", "Nf3", "Nf6"]);
+      assert.equal(overlay.runningClock(), clock);
+    });
+
+    test("lichess: browsing an earlier move disables the live clock turn", () => {
+      const { page, overlay } = open(site, AFTER_NF3, { lastMove: ["g1", "f3"] });
+      const clock = {
+        textContent: "0:07",
+        classList: { contains: (name) => name === "rclock-white" },
+      };
+      const query = page.document.querySelector;
+      page.document.querySelector = (selector) =>
+        selector === ".rclock.running" ? clock : query.call(page.document, selector);
+
+      page.setMoves(["e4", "e5", "Nf3", "Nf6"], 2);
+      assert.equal(overlay.position().boardFen, boardFen(AFTER_NF3, "b"));
+      assert.equal(overlay.runningClock(), null);
+
+      const live = open(site, AFTER_NF6, { lastMove: ["g8", "f6"] });
+      const liveQuery = live.page.document.querySelector;
+      live.page.document.querySelector = (selector) =>
+        selector === ".rclock.running" ? clock : liveQuery.call(live.page.document, selector);
+      live.page.setMoves(["e4", "e5", "Nf3", "Nf6"], 3);
+      assert.equal(live.overlay.position().boardFen, boardFen(AFTER_NF6, "w"));
+      assert.equal(live.overlay.runningClock(), clock);
+    });
+
+    test("lichess: returning to the initial position disabled the live clock turn", () => {
+      const { page, overlay } = open(site, START);
+      const clock = {
+        textContent: "0:07",
+        classList: { contains: (name) => name === "rclock-white" },
+      };
+      const query = page.document.querySelector;
+      page.document.querySelector = (selector) =>
+        selector === ".rclock.running" ? clock : query.call(page.document, selector);
+      page.setMoves(["e4", "e5"]);
+      assert.equal(overlay.position().boardFen, boardFen(START, "w"));
+      assert.equal(overlay.runningClock(), null);
+    });
+  }
 
   test(`${site}: review boards do not infer the turn from a disagreeing history`, () => {
     const { page, overlay } = open(site, AFTER_E5_NF6, {

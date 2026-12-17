@@ -1,7 +1,8 @@
 import { diagnostics } from "./diagnostics.js";
+import "./opening-guide.js";
 
 (() => {
-  const DEFAULTS = { engine: "lite", multiPv: 3, palette: "classic", showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
+  const DEFAULTS = { engine: "lite", multiPv: 3, palette: "classic", showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false, openingFocus: null };
   const MAIA_RATINGS = [1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900];
   const ENGINE_LABEL = {
     lite: "Stockfish Lite",
@@ -53,6 +54,12 @@ import { diagnostics } from "./diagnostics.js";
   const colorSelect = $("color");
   const opponentInput = $("opponent");
   const evalInput = $("eval-bar");
+  const openingSearch = $("opening-search");
+  const openingResults = $("opening-results");
+  const openingSelected = $("opening-selected");
+  const openingSelectedText = $("opening-selected-text");
+  const openingClear = $("opening-clear");
+  const openingNote = $("opening-note");
   const versionLabel = $("version");
   const resetSettingsBtn = $("reset-settings");
   const resetDialog = $("reset-dialog");
@@ -72,6 +79,7 @@ import { diagnostics } from "./diagnostics.js";
   let lastEnsureAt = 0;
   let requestSeq = 0;
   let usingBuiltin = false;
+  let openingBookPromise = null;
 
   const isMaia = (kind) => String(kind).startsWith("maia-");
   const isMaia3 = (kind) => String(kind).startsWith("maia3-");
@@ -189,11 +197,90 @@ import { diagnostics } from "./diagnostics.js";
     engineNoteEl.textContent = notInstalledNote || engineNote(config.engine);
     const manifest = globalThis.chrome?.runtime?.getManifest?.();
     versionLabel.textContent = manifest ? `v${manifest.version}` : "Preview";
+    renderOpeningFocus();
   }
 
   function setStatus(state, text) {
     dot.className = `dot ${state}`;
     statusText.textContent = text;
+  }
+
+  function openingGuide() {
+    return globalThis.__kibitzOpening ?? null;
+  }
+
+  function clearOpeningResults() {
+    if (!openingResults) return;
+    if (typeof openingResults.replaceChildren === "function") openingResults.replaceChildren();
+    else if (Array.isArray(openingResults.options)) openingResults.options = [];
+    openingResults.hidden = true;
+  }
+
+  function renderOpeningFocus() {
+    const guide = openingGuide();
+    const focus = guide?.focusFromOpening?.(config.openingFocus) ?? null;
+    if (openingSelected) openingSelected.hidden = !focus;
+    if (openingSelectedText) {
+      openingSelectedText.textContent = focus
+        ? `${focus.eco} · ${focus.name} — ${focus.moves.join(" ")}`
+        : "";
+    }
+    if (openingClear) openingClear.hidden = !focus;
+  }
+
+  function ensureOpeningBook() {
+    const guide = openingGuide();
+    if (!guide || typeof guide.getBook !== "function") {
+      return Promise.reject(new Error("Opening book unavailable."));
+    }
+    if (!openingBookPromise) {
+      openingBookPromise = guide.getBook().catch((error) => {
+        openingBookPromise = null;
+        throw error;
+      });
+    }
+    return openingBookPromise;
+  }
+
+  async function searchOpening() {
+    const guide = openingGuide();
+    const query = openingSearch?.value?.trim?.() ?? "";
+    clearOpeningResults();
+    if (openingNote) openingNote.textContent = "";
+    if (!query || !guide) return;
+    if (openingNote) openingNote.textContent = "Loading opening book…";
+    let book;
+    try {
+      book = await ensureOpeningBook();
+    } catch {
+      if (openingNote) openingNote.textContent = "Opening book unavailable. Reload the extension and retry.";
+      return;
+    }
+    if ((openingSearch?.value?.trim?.() ?? "") !== query) return;
+    const matches = guide.searchOpenings(book, query, 6);
+    if (!matches.length) {
+      if (openingNote) openingNote.textContent = "No matching openings. Try a shorter name or an ECO code.";
+      return;
+    }
+    if (openingNote) openingNote.textContent = "Unrated games only. Choose an opening to guide your next moves.";
+    openingResults.hidden = false;
+    for (const match of matches) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "opening-result";
+      button.textContent = `${match.eco} · ${match.name} — ${match.moves.join(" ")}`;
+      button.addEventListener("click", () => {
+        const focus = guide.focusFromOpening(match);
+        if (!focus) return;
+        config.openingFocus = focus;
+        if (openingSearch) openingSearch.value = "";
+        clearOpeningResults();
+        if (openingNote) openingNote.textContent = "Opening focus set. Unrated games and study only.";
+        render();
+        void saveConfig();
+      });
+      openingResults.append(button);
+    }
   }
 
   function backgroundRequest(path, client, seq, timeout) {
@@ -504,6 +591,22 @@ import { diagnostics } from "./diagnostics.js";
       config.showEvalBar = evalInput.checked;
       saveConfig();
     });
+    if (openingSearch) {
+      openingSearch.addEventListener("input", () => { void searchOpening(); });
+      openingSearch.addEventListener("focus", () => {
+        ensureOpeningBook().catch(() => {});
+      });
+    }
+    if (openingClear) {
+      openingClear.addEventListener("click", () => {
+        config.openingFocus = null;
+        if (openingSearch) openingSearch.value = "";
+        clearOpeningResults();
+        if (openingNote) openingNote.textContent = "Opening focus cleared.";
+        render();
+        void saveConfig();
+      });
+    }
     if (resetSettingsBtn && resetDialog) {
       resetSettingsBtn.addEventListener("click", () => {
         if (typeof resetDialog.showModal === "function") {

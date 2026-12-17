@@ -11,11 +11,17 @@
 
   globalThis.__kibitzOverlay?.destroy();
 
-  const defaults = { multiPv: 3, palette: "classic", showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false };
+  const defaults = { multiPv: 3, palette: "classic", showOpponent: false, showEvalBar: false, myColor: "auto", depth: 12, uiPos: null, engine: "lite", maia3Elo: 1500, maia3Temp: 0, maia3TopP: 1, paused: false, openingFocus: null };
   let config = { ...defaults };
   let storageListener = null;
   let uiHidden = false;
   let arrowsHidden = false;
+  const OPENING_LIST_PAGE = 40;
+  let openingBook = null;
+  let openingBookLoading = false;
+  let openingBookFailed = false;
+  let openingQuery = "";
+  let openingListLimit = OPENING_LIST_PAGE;
   try {
     config = { ...config, ...JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}") };
   } catch {
@@ -185,9 +191,45 @@
     return turn === myColor(board) || Boolean(config.showOpponent);
   }
 
+  function moveElements() {
+    const tree = document.querySelector(".tview2");
+    if (tree) {
+      const treeMoves = [...tree.querySelectorAll("move")];
+      if (treeMoves.length) return treeMoves;
+    }
+    // Lichess obfuscates the live round move list tags and active class.
+    const live = [...document.querySelectorAll("DV2X aux8")];
+    if (live.length) return live;
+    const legacy = [...document.querySelectorAll("move")];
+    if (legacy.length) return legacy;
+    return [...document.querySelectorAll("aux8")];
+  }
+
+  function isActiveMove(move) {
+    return Boolean(move.classList?.contains?.("active") || move.classList?.contains?.("bfCf"));
+  }
+
+  function viewingHistory() {
+    const moves = moveElements();
+    if (!moves.length) return false;
+    const active = moves.filter(isActiveMove).pop();
+    if (active) return moves.indexOf(active) !== moves.length - 1;
+    // On a live game returning to the initial position leaves no active move,
+    // but the move list is non-empty and the board is back at the setup.
+    const observed = boardFenCache.position;
+    return Boolean(
+      observed?.moves?.length === 0 &&
+      observed.boardFen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")
+    );
+  }
+
   function runningClock() {
     // Review can leave the last clock marked running even after navigating to a different ply.
-    if (/^\/(?:analysis|study)(?:\/|$)/.test(location.pathname) || document.querySelector(".tview2 move")) return null;
+    if (
+      /^\/(?:analysis|study)(?:\/|$)/.test(location.pathname) ||
+      document.querySelector(".tview2 move") ||
+      viewingHistory()
+    ) return null;
     return document.querySelector(".rclock.running");
   }
 
@@ -230,6 +272,48 @@
   function webBoardUrl(fen) {
     const base = "https://darshanlarekal.github.io/Kibitz/";
     return fen ? `${base}#?fen=${encodeURIComponent(fen)}` : base;
+  }
+
+  function openingGuideInfo() {
+    const guide = globalThis.__kibitzOpening;
+    if (!guide) return null;
+    const focus = guide.focusFromOpening?.(config.openingFocus) ?? null;
+    const pos = position();
+    if (!pos || pos.transient || pos.unsupported) return focus ? { focus, pending: true } : null;
+    const fen = pos.fen || pos.boardFen || "";
+    let played;
+    if (Array.isArray(pos.moves)) played = guide.normalizeMoves(pos.moves);
+    else if (fen.startsWith(`${guide.START_PLACEMENT} w`)) played = [];
+    else return { focus, unknown: true };
+    const board = findBoard();
+    const playerColor = board ? myColor(board) : "w";
+    const progress = focus ? guide.openingProgress(focus, played, playerColor) : null;
+    const turn = fen.split(" ")[1];
+    const sideToMove = turn === "w" || turn === "b" ? turn : (played.length % 2 ? "b" : "w");
+    const info = { focus, pos, played, playerColor, sideToMove, progress, current: null, suggestedUci: null };
+    if (progress?.status === "on-line" && progress.suggestedColor === playerColor) {
+      const uci = focus.ucis?.[played.length];
+      if (typeof uci === "string" && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) info.suggestedUci = uci;
+    }
+    if (openingBook) info.current = guide.bookPosition(openingBook, played, fen);
+    else if (!openingBookLoading && !openingBookFailed) loadOpeningBook();
+    return info;
+  }
+
+  function loadOpeningBook() {
+    const guide = globalThis.__kibitzOpening;
+    if (!guide?.getBook || openingBookLoading || openingBookFailed) return;
+    openingBookLoading = true;
+    guide.getBook().then((book) => {
+      openingBook = book;
+      openingBookLoading = false;
+      openingBookFailed = false;
+      syncPanel();
+    }, () => {
+      openingBookLoading = false;
+      openingBookFailed = true;
+      syncPanel();
+    });
   }
 
   function ensureSvg(container) {
@@ -361,6 +445,68 @@
     svg.append(disc, num);
   }
 
+  function drawBookArrow(svg, uci, black) {
+    const from = squareIndex(uci.slice(0, 2), black);
+    const to = squareIndex(uci.slice(2, 4), black);
+    const fx = from.x + 0.5;
+    const fy = from.y + 0.5;
+    const tx = to.x + 0.5;
+    const ty = to.y + 0.5;
+    const dx = tx - fx;
+    const dy = ty - fy;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const head = Math.min(0.42, len * 0.45);
+    const shaftEnd = Math.max(0, len - head);
+    const ex = fx + ux * shaftEnd;
+    const ey = fy + uy * shaftEnd;
+    const half = head * 0.55;
+    const px = -uy;
+    const py = ux;
+    const path = `M ${fx} ${fy} L ${ex} ${ey}`;
+    const halo = document.createElementNS(NS, "path");
+    halo.setAttribute("d", path);
+    halo.setAttribute("stroke", OUTLINE_COLOR);
+    halo.setAttribute("stroke-width", "0.18");
+    halo.setAttribute("stroke-linecap", "round");
+    halo.setAttribute("stroke-dasharray", "0.16 0.08");
+    halo.setAttribute("fill", "none");
+    halo.setAttribute("opacity", "0.88");
+    halo.setAttribute("data-kibitz-book-arrow", "1");
+    const shaft = document.createElementNS(NS, "path");
+    shaft.setAttribute("d", path);
+    shaft.setAttribute("stroke", "#f1e8d5");
+    shaft.setAttribute("stroke-width", "0.11");
+    shaft.setAttribute("stroke-linecap", "round");
+    shaft.setAttribute("stroke-dasharray", "0.16 0.08");
+    shaft.setAttribute("fill", "none");
+    shaft.setAttribute("opacity", "0.96");
+    const tip = document.createElementNS(NS, "path");
+    tip.setAttribute(
+      "d",
+      `M ${tx} ${ty} L ${ex + px * half} ${ey + py * half} L ${ex - px * half} ${ey - py * half} Z`
+    );
+    tip.setAttribute("fill", "#f1e8d5");
+    tip.setAttribute("stroke", OUTLINE_COLOR);
+    tip.setAttribute("stroke-width", "0.03");
+    tip.setAttribute("stroke-linejoin", "round");
+    tip.setAttribute("opacity", "0.96");
+    tip.setAttribute("data-kibitz-book-arrow", "1");
+    svg.append(halo, shaft, tip);
+  }
+
+  function drawOpeningArrow(svg) {
+    if (config.paused) return;
+    const info = openingGuideInfo();
+    if (!info || info.pending || info.unknown || !info.suggestedUci) return;
+    if (info.sideToMove && info.progress?.suggestedColor &&
+        info.sideToMove !== info.progress.suggestedColor) return;
+    const board = findBoard();
+    if (!board) return;
+    drawBookArrow(svg, info.suggestedUci, isFlipped(board));
+  }
+
   function drawChip(svg, parts, tone, rank, color) {
     const number = String(rank ?? 1);
     const san = parts?.san ?? "";
@@ -433,15 +579,17 @@
   }
 
   function readMoves(atStart = false) {
-    const scope = document.querySelector(".tview2") || document;
-    const moves = [...scope.querySelectorAll("move")];
+    const moves = moveElements();
     if (!moves.length) return [];
-    const active = moves.filter((move) => move.classList.contains("active")).pop();
+    const active = moves.filter(isActiveMove).pop();
     if (atStart && !active) return [];
     const upto = active ? moves.indexOf(active) + 1 : moves.length;
     return moves
       .slice(0, upto)
-      .map((move) => (move.querySelector("san")?.textContent || move.textContent).trim().replace(/[!?]+$/, ""))
+      .map((move) => (move.querySelector("san")?.textContent || move.textContent || "")
+        .trim()
+        .replace(/\s*½\?$/, "")
+        .replace(/[!?]+$/, ""))
       .filter(Boolean);
   }
 
@@ -574,6 +722,7 @@
     if (data.error) {
       hideOdds();
       drawChip(svg, { san: data.message || "coach offline" }, "error", 1, "#c96a5b");
+      drawOpeningArrow(svg);
       return true;
     }
 
@@ -590,6 +739,7 @@
     const shown = lines.slice(0, RANKS.length);
     const palette = activePalette();
     shown.forEach((line, index) => drawArrow(svg, line.uci, black, line.rank || index + 1, palette));
+    drawOpeningArrow(svg);
     shown.forEach((line, index) => {
       const rank = line.rank || index + 1;
       drawChip(svg, line, "ok", rank, RANKS[rank - 1][palette]);
@@ -655,6 +805,25 @@
       .kibitz-odds { display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:8px;
         background:rgba(217,168,78,.08); border:1px solid #463d2e; }
       .kibitz-odds[hidden] { display:none; }
+      .kibitz-opening { display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:8px;
+        background:rgba(217,168,78,.08); border:1px solid #463d2e; }
+      .kibitz-opening[hidden] { display:none; }
+      .kibitz-opening-head { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+      .kibitz-opening-title { font:600 11px/1.3 system-ui, sans-serif; color:#d9a84e; overflow-wrap:anywhere; }
+      .kibitz-opening-clear { padding:2px 6px; font-size:10px; }
+      .kibitz-opening-clear[hidden] { display:none; }
+      .kibitz-opening-warning { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#e0a880; }
+      .kibitz-opening-status { margin:0; font:500 11px/1.35 system-ui, sans-serif; color:#f1e8d5; }
+      .kibitz-opening-note { margin:0; font:500 10px/1.3 system-ui, sans-serif; color:#a89c86; }
+      .kibitz-opening-search { box-sizing:border-box; width:100%; background:#14110c; color:#f1e8d5;
+        border:1px solid #463d2e; border-radius:5px; padding:4px 6px; font:500 10.5px system-ui, sans-serif; }
+      .kibitz-opening-search[hidden] { display:none; }
+      .kibitz-opening-search::placeholder { color:#8d816c; }
+      .kibitz-opening-choices { display:flex; flex-direction:column; gap:4px; max-height:210px; overflow-y:auto; scrollbar-width:thin; }
+      .kibitz-opening-choice { text-align:left; padding:5px 6px; border-radius:5px; border:1px solid #463d2e;
+        background:#1b1710; color:#f1e8d5; font:500 10.5px/1.3 system-ui, sans-serif; cursor:pointer; }
+      .kibitz-opening-choice:hover { border-color:#d9a84e; color:#d9a84e; }
+      .kibitz-compact .kibitz-opening-choice { min-height:44px; font-size:13px; }
       .kibitz-eval-bar { position:absolute; left:0; top:5%; bottom:5%; width:clamp(4px, .9%, 6px);
         z-index:9; pointer-events:none; overflow:hidden; border-radius:3px; background:#211e19;
         box-shadow:0 0 0 1px #463d2e; display:flex; }
@@ -987,6 +1156,38 @@
     oddsLegend.append(oddsSide("White", "kibitz-odds-white"), oddsSide("Black", "kibitz-odds-black"));
     odds.append(oddsHead, oddsBar, oddsLegend);
 
+    const openingCard = make("div", "kibitz-opening");
+    openingCard.hidden = true;
+    const openingHead = make("div", "kibitz-opening-head");
+    const openingTitle = make("span", "kibitz-opening-title");
+    const openingClear = make("button", "kibitz-btn kibitz-opening-clear", "Clear");
+    openingClear.type = "button";
+    openingClear.addEventListener("click", () => {
+      openingQuery = "";
+      openingListLimit = OPENING_LIST_PAGE;
+      applyConfig({ openingFocus: null });
+    });
+    openingHead.append(openingTitle, openingClear);
+    const openingWarning = make("p", "kibitz-opening-warning", "Unrated games only · not for rated play");
+    const openingStatus = make("p", "kibitz-opening-status");
+    openingStatus.setAttribute("role", "status");
+    const openingSearch = make("input", "kibitz-opening-search");
+    openingSearch.type = "search";
+    openingSearch.placeholder = "Search openings (name or ECO)";
+    openingSearch.autocomplete = "off";
+    openingSearch.setAttribute("aria-label", "Search openings compatible with this game");
+    openingSearch.addEventListener("input", () => {
+      openingQuery = openingSearch.value;
+      openingListLimit = OPENING_LIST_PAGE;
+      syncOpeningPanel(panel);
+    });
+    const openingChoices = make("div", "kibitz-opening-choices");
+    openingChoices.setAttribute("role", "group");
+    openingChoices.setAttribute("aria-label", "Opening choices");
+    const openingNote = make("p", "kibitz-opening-note");
+    openingNote.hidden = true;
+    openingCard.append(openingHead, openingWarning, openingStatus, openingSearch, openingChoices, openingNote);
+
     const movesRow = make("div", "kibitz-row");
     movesRow.append(make("span", "", "Top moves"));
     const movesSeg = make("div", "kibitz-seg");
@@ -1101,6 +1302,7 @@
 
     panel.append(
       odds,
+      openingCard,
       makeRow("Hints", "kibitz-pause", pauseButton),
       movesRow,
       touchActions,
@@ -1212,13 +1414,151 @@
   }
 
   function applyConfig(next) {
+    const openingChanged = "openingFocus" in next &&
+      JSON.stringify(next.openingFocus ?? null) !== JSON.stringify(config.openingFocus ?? null);
+    if (openingChanged) openingBookFailed = false;
     configure(next);
+    if (openingChanged && lastData) draw(lastData);
     if (next.engine) {
       const board = findBoard();
       if (board?.parentElement) applyUiPosition(board.parentElement);
     }
     globalThis.__kibitzCoach?.configure(next);
     globalThis.__kibitzDriver?.refresh?.();
+  }
+
+  function syncOpeningPanel(panel) {
+    const card = panel?.querySelector?.(".kibitz-opening");
+    if (!card) return;
+    const focus = globalThis.__kibitzOpening?.focusFromOpening?.(config.openingFocus) ?? null;
+    card.hidden = false;
+    const title = panel.querySelector(".kibitz-opening-title");
+    const clear = panel.querySelector(".kibitz-opening-clear");
+    const search = panel.querySelector(".kibitz-opening-search");
+    const status = panel.querySelector(".kibitz-opening-status");
+    const choices = panel.querySelector(".kibitz-opening-choices");
+    const note = panel.querySelector(".kibitz-opening-note");
+    if (title) title.textContent = focus ? `${focus.eco} · ${focus.name}` : "Openings";
+    if (clear) clear.hidden = !focus;
+    if (search) {
+      search.hidden = Boolean(focus);
+      if (search.value !== openingQuery) search.value = openingQuery;
+    }
+    if (choices && typeof choices.replaceChildren === "function") choices.replaceChildren();
+    if (note) {
+      note.hidden = true;
+      note.textContent = "";
+    }
+    const info = openingGuideInfo();
+    if (!status) return;
+    if (!info || info.pending) {
+      status.textContent = "Waiting for a board position…";
+      return;
+    }
+    if (info.unknown) {
+      status.textContent = "Move history unavailable on this board.";
+      return;
+    }
+    const currentLabel = info.current?.name
+      ? `${info.current.exact ? "" : "Last known: "}${info.current.eco} · ${info.current.name}`
+      : null;
+    if (title && !focus && currentLabel) title.textContent = currentLabel;
+    const progress = info.progress;
+    if (focus) {
+      if (progress?.status === "on-line") {
+        status.textContent = progress.suggestedColor === info.playerColor
+          ? `On line · Play ${progress.suggestedMove} (${progress.matched}/${progress.total})`
+          : `On line · Wait for ${progress.suggestedMove} (${progress.matched}/${progress.total})`;
+      } else if (progress?.status === "off-line") {
+        const who = progress.deviation?.byPlayer ? "You" : "Opponent";
+        status.textContent = `${who} left the line${currentLabel ? ` · ${currentLabel}` : ""}`;
+      } else {
+        status.textContent = `Line complete${currentLabel ? ` · ${currentLabel}` : ""}`;
+      }
+      if (progress?.status === "on-line") return;
+    } else {
+      status.textContent = info.sideToMove !== info.playerColor
+        ? "Opponent to move · choose an opening plan:"
+        : "Choose an opening compatible with your moves:";
+    }
+    if (!openingBook) {
+      if (openingBookLoading) status.textContent = "Loading opening book…";
+      if (openingBookFailed && note) {
+        note.textContent = "Opening book unavailable. Reload the extension.";
+        note.hidden = false;
+      }
+      return;
+    }
+    if (!focus) {
+      const result = globalThis.__kibitzOpening.browseOpenings(openingBook, info.played, openingQuery, openingListLimit);
+      if (note) {
+        if (!result.total) {
+          note.textContent = openingQuery.trim()
+            ? "No compatible openings match that search."
+            : "No openings match this game line; play normally.";
+          note.hidden = false;
+        } else {
+          note.textContent = result.total > result.matches.length
+            ? `Showing ${result.matches.length} of ${result.total} compatible openings — search or show more.`
+            : `${result.total} compatible opening${result.total === 1 ? "" : "s"}.`;
+          note.hidden = false;
+        }
+      }
+      if (!choices) return;
+      for (const opening of result.matches) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "kibitz-opening-choice";
+        button.textContent = `${opening.eco} · ${opening.name} — ${opening.moves.join(" ")}`;
+        button.title = `${opening.eco} · ${opening.name}: ${opening.moves.join(" ")}`;
+        button.addEventListener("click", () => {
+          const next = globalThis.__kibitzOpening.focusFromOpening(opening);
+          if (!next) return;
+          openingQuery = "";
+          openingListLimit = OPENING_LIST_PAGE;
+          applyConfig({ openingFocus: next });
+        });
+        choices.append(button);
+      }
+      if (result.total > result.matches.length) {
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "kibitz-opening-choice kibitz-opening-more";
+        more.textContent = `Show ${Math.min(OPENING_LIST_PAGE, result.total - result.matches.length)} more`;
+        more.addEventListener("click", () => {
+          openingListLimit += OPENING_LIST_PAGE;
+          syncOpeningPanel(panel);
+        });
+        choices.append(more);
+      }
+      return;
+    }
+    const list = globalThis.__kibitzOpening.directionChoices(info.current, 8);
+    if (!list.length) {
+      if (note) {
+        note.textContent = info.current?.name
+          ? "No named opening moves from here; play normally."
+          : "Out of the opening book; play normally.";
+        note.hidden = false;
+      }
+      return;
+    }
+    if (note && focus) {
+      note.textContent = "Choose a direction:";
+      note.hidden = false;
+    }
+    if (!choices) return;
+    for (const choice of list) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "kibitz-opening-choice";
+      button.textContent = `${choice.san} · ${choice.eco} ${choice.name}`;
+      button.addEventListener("click", () => {
+        const next = globalThis.__kibitzOpening.focusFromDirection(openingBook, info.played, choice);
+        if (next) applyConfig({ openingFocus: next });
+      });
+      choices.append(button);
+    }
   }
 
   function syncPanel() {
@@ -1293,6 +1633,7 @@
     }
     select.value = String(config.depth);
     void refreshEngineOptions();
+    syncOpeningPanel(panel);
     globalThis.__kibitzDriver?.syncStatus();
   }
 
@@ -1432,6 +1773,8 @@
     const next = { ...config, ...remote };
     if (JSON.stringify(next) === JSON.stringify(config)) return;
     const paletteChanged = next.palette !== config.palette;
+    const openingChanged = JSON.stringify(next.openingFocus ?? null) !== JSON.stringify(config.openingFocus ?? null);
+    if (openingChanged) openingBookFailed = false;
     config = next;
     try {
       localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
@@ -1441,8 +1784,8 @@
     syncPanel();
     const board = findBoard();
     if (board?.parentElement) applyUiPosition(board.parentElement);
-    // Another tab changed the palette: repaint the arrows already shown.
-    if (paletteChanged && lastData) draw(lastData);
+    // Repaint arrows and the book guide already shown when either changes.
+    if ((paletteChanged || openingChanged) && lastData) draw(lastData);
     globalThis.__kibitzDriver?.refresh?.();
   }
 

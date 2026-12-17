@@ -109,7 +109,27 @@ a:hover { color: var(--parchment); }
 .play-setup, .play-game { display: flex; flex-direction: column; gap: 15px; min-width: 0; }
 .play-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .play-summary-row .btn { min-height: 36px; padding: 6px 10px; font-size: 0.82rem; }
+.opening-selected, .opening-plan-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.opening-selected span { color: var(--parchment); font-size: 0.88rem; }
+.opening-clear { min-height: 36px; padding: 6px 10px; font-size: 0.82rem; }
+.opening-results { max-height: min(26dvh, 240px); }
+.opening-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--ink);
+}
+.opening-plan h3 { margin: 0; color: var(--brass-bright); font-size: 0.95rem; }
+.opening-status { color: var(--parchment) !important; font-weight: 500; }
+.opening-choices:empty { display: none; }
+.opening-choices { max-height: min(30dvh, 280px); }
 .play-hint strong { color: var(--brass-bright); }
+.opening-plan .opening-choice strong { color: var(--brass-bright); }
+.opening-plan .opening-choice span { text-align: right; }
 .play-feedback { min-height: 0; }
 .play-moves { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .play-history { list-style: none; margin: 0; padding: 0; }

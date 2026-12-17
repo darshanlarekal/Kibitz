@@ -26,7 +26,7 @@
 <p align="center"><sub>Real Maia 3 hints on lichess. The arrows update after 1.e4.</sub></p>
 
 > **Fair play and risk.** Kibitz is for analysis, study, and unrated
-> practice. Do not use engine assistance in live or rated games, tournaments,
+> practice. Do not use engine or opening guidance in rated games, tournaments,
 > or any game where outside help is not allowed. Respect your opponents and
 > the rules of the sites you use. The authors and contributors are not
 > affiliated with lichess or chess.com and accept no responsibility or
@@ -68,13 +68,21 @@
 - Offline Stockfish Lite in the extension: when the local server is off, the
   default Lite hints use a bundled Stockfish 19 Lite browser engine.
   Stockfish Full, Maia and the local coach page still use `127.0.0.1:4173`.
+- **Opening focus in the extension:** the K panel lists every named opening
+  plan compatible with the moves already played, filtered as the game
+  progresses and searchable by name or ECO. Pick a full line without knowing
+  opening names in advance, or browse the full book in the toolbar popup. It
+  guides your moves with a dashed book arrow; **Unrated games only — not for
+  rated play** is shown in the popup and panel. After a deviation, pick a
+  named direction from the panel.
 - Maia 3 rating, temperature, and Top P controls in the K panel and toolbar popup.
 - Separate board readers for lichess and chess.com.
 - Local analysis: the extension talks to your engine at `127.0.0.1:4173` when
   it is available and to the built-in Lite engine otherwise. The standalone
   board uses Stockfish in the browser. AI explanations are optional and off by default.
-- **Play Stockfish** on the standalone board with four levels, live coach
-  hints and move verdicts, takeback, resignation and Review game.
+- **Play Stockfish** on the standalone board with four levels, optional
+  opening focus, live coach hints and move verdicts, takeback, resignation and
+  Review game.
 - Copy PGN and position links from the standalone board.
 - **Open in Kibitz Web** from the Lichess or Chess.com K panel with the current
   position in the URL fragment.
@@ -341,6 +349,15 @@ for example after changing the selection while hints are paused.
   Stockfish Lite works built in when the server is off.
 - Depth: 8 to 18 for Stockfish.
 - Coach: Auto, White, or Black.
+- Opening focus: in the K panel, pick from the named openings available at
+  the current position (or use **Clear** to return to that list). The toolbar
+  popup can also search the bundled opening book by name or ECO and select a
+  line such as `Italian Game`. The K panel shows **On line · Play Bc4**, draws
+  a dashed ivory book arrow for your next move, and lists named directions
+  when you or the opponent leave the line.
+  **Unrated games and study only — do not use opening guidance in rated
+  games.** Clear it from the panel or popup. The book is shipped inside the
+  extension, so this works without a server or network connection.
 - Opponent hints: off by default.
 - Eval bar: show the panel's win odds along the board edge, with White's share
   on White's side. Off by default. `A` leaves it visible, `H` hides it.
@@ -728,7 +745,21 @@ optional **Show best move** hint and arrow while it is your turn.
 the result, **New game** starts over with the current settings, and
 **Review game** opens the finished line in Review with the result kept for
 PGN export. While Play is active, the board’s New game, Undo and Flip
-controls work with the game instead of the previous study line.
+ controls work with the game instead of the previous study line.
+
+**Opening focus** is optional. Search the bundled opening book by name or ECO
+code in Play setup and choose a line such as `Italian Game` (`C50`). During
+the game, the opening card shows whether you are on the selected line and the
+next book move. **Play** on that card follows the line. With **Opponent
+follows book moves** enabled, Stockfish plays the book replies while they are
+available; turn it off to face normal Stockfish while the coach still guides
+your opening moves.
+
+If you or the opponent leave the selected line, the card shows the current
+opening and **Choose a named direction** lists the book continuations from
+the board. Picking one plays that move and makes it your new focus. Once no
+named continuations remain, Play falls back to normal Stockfish analysis.
+**Stop focus** hides the card and continues the game normally.
 
 ### Review a game
 
@@ -822,6 +853,8 @@ and it also supports chess.com.
 - `extension/driver.js` - lichess board and clock observations.
 - `extension/hint-driver.js` - request, cancellation, caching, and repaint
   lifecycle shared by both adapters.
+- `extension/opening-guide.js` - local opening progress, search, direction
+  lookup and book loading shared by the popup and both overlays.
 - `extension/content.js` - generated lichess content script.
 - `extension/chesscom-overlay.js` - chess.com overlay and position reader.
 - `extension/chesscom-driver.js` - chess.com board watcher.
@@ -842,8 +875,9 @@ and it also supports chess.com.
 - `scripts/build-extension.mjs` - builds both content scripts and the engine runtime.
 - `scripts/build-chromium.mjs` - builds the Chromium folder and zip.
 - `scripts/build-firefox.mjs` - builds the Firefox folder and AMO zip.
-- `scripts/package-utils.mjs` - shared browser package staging and bundled
-  engine assets/licenses.
+- `scripts/package-utils.mjs` - shared browser package staging, bundled
+  engine assets/licenses, and generated `openings-book.tsv` (Lichess book
+  with UCI move sequences) for the extension.
 - `scripts/checksums.mjs` - writes or verifies the published asset checksums.
 - `scripts/sign-firefox.sh` - signs the Firefox build through AMO.
 - `.github/workflows/ci.yml` - tests, packages, lints, and uploads artifacts.

@@ -301,6 +301,23 @@ test("a superseded server request settles without getting attributed to the newe
   assert.deepEqual(plain(secondResult), { ok: false, status: 0, error: "timeout" });
 });
 
+test("background serves the packaged opening book once", async (t) => {
+  let bookFetches = 0;
+  const bookText = "C50\tItalian Game\te4 e5 Nf3 Nc6 Bc4\tpos b KQkq -\te2e4 e7e5 g1f3 b8c6 f1c4\n";
+  const env = boot(t, {
+    fetchImpl: async (url) => {
+      bookFetches++;
+      assert.equal(url, "chrome-extension://test/openings-book.tsv");
+      return response(bookText);
+    },
+  });
+  const first = await env.request({ type: "kibitz:opening-book" });
+  assert.deepEqual(plain(first), { ok: true, text: bookText });
+  const second = await env.request({ type: "kibitz:opening-book" });
+  assert.deepEqual(plain(second), { ok: true, text: bookText });
+  assert.equal(bookFetches, 1);
+});
+
 test("the direct host falls back cleanly when its status is unavailable", async (t) => {
   const env = boot(t, {
     direct: { host: { start() {}, status() { throw new Error("worker failed"); } } },

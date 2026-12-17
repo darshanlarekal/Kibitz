@@ -3,6 +3,21 @@
 All notable changes to Kibitz are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Opening focus in Play: search the bundled opening book by name or ECO from
+  setup, follow the selected line with next-move guidance, optionally let
+  Stockfish follow book replies, and choose a new named direction when the
+  opponent leaves the line.
+- Opening focus in the browser extension: choose an opening in the toolbar
+  popup or from the K panel's searchable list of opening plans compatible
+  with the moves already played. Follow the selected line with a dashed book
+  arrow and K-panel guidance, and pick named directions after a deviation on
+  Lichess or Chess.com. A persistent warning marks it for unrated games and
+  study only.
+
 ## [1.0.0] - 2026-12-15
 
 ### Added

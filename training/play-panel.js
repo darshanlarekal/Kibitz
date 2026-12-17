@@ -15,6 +15,14 @@ import {
   gameOverDetail,
   evalLabel,
 } from "./play.js";
+import {
+  MAX_DIRECTIONS,
+  directionChoices,
+  focusFromDirection,
+  focusFromOpening,
+  legalMoveBySan,
+  openingProgress,
+} from "./play-opening.js";
 
 export function attachPlay(desk) {
   const { board } = desk;
@@ -22,6 +30,9 @@ export function attachPlay(desk) {
   let attached = false;
   let game = null;
   let movesSignature = null;
+  let openingBook = null;
+  let openingLoad = null;
+  let selectedOpening = null;
 
   /* Setup view */
 
@@ -46,9 +57,45 @@ export function attachPlay(desk) {
   }
   levelSelect.value = DEFAULT_LEVEL_ID;
   levelLabel.append(levelSelect);
+  const openingLabel = element("label", "Opening focus (optional)");
+  const openingSearch = element("input");
+  openingSearch.type = "search";
+  openingSearch.placeholder = "Italian, Najdorf, C60";
+  openingSearch.maxLength = 80;
+  openingSearch.autocomplete = "off";
+  openingLabel.append(openingSearch);
+  const openingSelectedRow = element("div", null, "opening-selected");
+  const openingSelectedText = element("span");
+  const openingClearButton = action("Clear", () => selectOpening(null), "btn opening-clear");
+  openingSelectedRow.append(openingSelectedText, openingClearButton);
+  openingSelectedRow.hidden = true;
+  const openingNotice = element("p", null, "hint-note");
+  openingNotice.setAttribute("role", "status");
+  openingNotice.hidden = true;
+  const openingResults = element("div", null, "tool-list opening-results");
+  openingResults.hidden = true;
+  const opponentBookLabel = element("label", null, "check");
+  const opponentBookCheck = element("input");
+  opponentBookCheck.type = "checkbox";
+  opponentBookCheck.checked = true;
+  opponentBookCheck.disabled = true;
+  opponentBookLabel.append(opponentBookCheck, element("span", "Opponent follows book moves"));
+  openingSearch.addEventListener("input", searchOpening);
+  openingSearch.addEventListener("focus", () => { void ensureOpeningBook(); });
   const setupActions = element("div", null, "actions");
   setupActions.append(action("Start game", startGame, "btn btn-primary"));
-  setup.append(setupTitle, setupNote, sideLabel, levelLabel, setupActions);
+  setup.append(
+    setupTitle,
+    setupNote,
+    sideLabel,
+    levelLabel,
+    openingLabel,
+    openingSelectedRow,
+    openingNotice,
+    openingResults,
+    opponentBookLabel,
+    setupActions,
+  );
 
   /* Hints toggle shared by setup and active game views */
 
@@ -68,6 +115,18 @@ export function attachPlay(desk) {
   const summaryRow = element("div", null, "play-summary-row");
   const summary = element("p");
   summaryRow.append(summary, action("Change settings", showSetup));
+  const openingPlan = element("div", null, "opening-plan");
+  openingPlan.hidden = true;
+  const openingPlanHead = element("div", null, "opening-plan-head");
+  const openingPlanTitle = element("h3");
+  openingPlanHead.append(openingPlanTitle, action("Stop focus", clearOpeningFocus, "btn opening-clear"));
+  const openingPlanStatus = element("p", null, "opening-status");
+  openingPlanStatus.setAttribute("role", "status");
+  const openingPlanChoices = element("div", null, "tool-list opening-choices");
+  openingPlanChoices.setAttribute("role", "group");
+  openingPlanChoices.setAttribute("aria-label", "Opening directions");
+  const openingPlanNote = element("p", null, "hint-note");
+  openingPlan.append(openingPlanHead, openingPlanStatus, openingPlanChoices, openingPlanNote);
   const errorNote = element("p", null, "notice");
   errorNote.setAttribute("role", "alert");
   const resultNote = element("p", null, "hint-note");
@@ -88,7 +147,7 @@ export function attachPlay(desk) {
   const resignButton = action("Resign", resign);
   const reviewButton = action("Review game", () => desk.show("review"));
   controls.append(newGameButton, takeBackButton, resignButton, reviewButton);
-  gameView.append(heading, statusLine, summaryRow, errorNote, resultNote, hintLine, feedback, movesBlock, controls);
+  gameView.append(heading, statusLine, summaryRow, openingPlan, errorNote, resultNote, hintLine, feedback, movesBlock, controls);
   panel.append(setup, gameView);
 
   const playControl = { canMove, canUndo, afterMove, afterAnalysis, onEngineError, newGame, undo };
@@ -134,16 +193,152 @@ export function attachPlay(desk) {
     board.render();
   }
 
+  function selectOpening(opening) {
+    selectedOpening = focusFromOpening(opening);
+    openingSelectedRow.hidden = !selectedOpening;
+    opponentBookCheck.disabled = !selectedOpening;
+    openingResults.hidden = true;
+    openingResults.replaceChildren();
+    if (selectedOpening) {
+      openingSelectedText.textContent = `${selectedOpening.eco} · ${selectedOpening.name} — ${selectedOpening.moves.join(" ")}`;
+      openingNotice.hidden = true;
+      openingNotice.textContent = "";
+    } else {
+      openingSelectedText.textContent = "";
+    }
+    openingSearch.value = "";
+  }
+
+  function ensureOpeningBook() {
+    if (openingBook) return Promise.resolve(openingBook);
+    if (!openingLoad) {
+      openingLoad = import("./openings.js").then(module => {
+        openingBook = module;
+        if (attached && game?.focus) renderPanel();
+        return module;
+      }).catch(() => {
+        openingLoad = null;
+        openingNotice.textContent = "The opening book could not load. You can still play a normal game.";
+        openingNotice.hidden = false;
+        return null;
+      });
+    }
+    return openingLoad;
+  }
+
+  async function searchOpening() {
+    const query = openingSearch.value.trim();
+    openingNotice.hidden = true;
+    openingNotice.textContent = "";
+    openingResults.hidden = true;
+    openingResults.replaceChildren();
+    if (!query) return;
+    const book = await ensureOpeningBook();
+    if (!book || openingSearch.value.trim() !== query) return;
+    const matches = book.searchOpenings(query, 6);
+    if (!matches.length) {
+      openingNotice.textContent = "No matching openings. Try a shorter name or an ECO code.";
+      openingNotice.hidden = false;
+      return;
+    }
+    openingResults.hidden = false;
+    for (const match of matches) {
+      const button = action("", () => selectOpening(match), "line-row book-match");
+      button.append(element("strong", `${match.eco} · ${match.name}`), element("span", match.moves.join(" ")));
+      openingResults.append(button);
+    }
+  }
+
+  function clearOpeningFocus() {
+    if (!attached || !game) return;
+    game.focus = null;
+    renderPanel();
+  }
+
+  function playPlayerMove(san) {
+    if (!attached || !game || board.study !== game.study) return false;
+    const study = game.study;
+    if (game.finished || game.error || study.ply !== study.log.length || study.chess.turn() !== game.playerColor) {
+      return false;
+    }
+    const move = legalMoveBySan(study.chess, san);
+    if (!move) return false;
+    game.entry = null;
+    game.entryFen = null;
+    try {
+      board.play(move.san);
+    } catch {
+      return false;
+    }
+    afterMove();
+    return true;
+  }
+
+  function chooseDirection(choice) {
+    if (!attached || !game || board.study !== game.study || !choice) return;
+    const study = game.study;
+    if (game.finished || game.error || study.ply !== study.log.length || study.chess.turn() !== game.playerColor) {
+      return;
+    }
+    const move = legalMoveBySan(study.chess, choice.san);
+    if (!move) return;
+    const nextFocus = focusFromDirection(study.log.slice(0, study.ply), {
+      san: move.san,
+      name: choice.name,
+      eco: choice.eco,
+    });
+    if (!nextFocus) return;
+    if (game.opponentBook && openingBook) {
+      const probe = new Chess(study.chess.fen());
+      try {
+        probe.move(move.san, { strict: true });
+        const reply = openingBook.bookReply(nextFocus.moves);
+        if (reply && legalMoveBySan(probe, reply)) nextFocus.moves.push(reply);
+      } catch {
+        // Keep the selected direction; Stockfish replies when no book reply fits.
+      }
+    }
+    const previous = game.focus;
+    game.focus = nextFocus;
+    if (!playPlayerMove(move.san)) game.focus = previous;
+  }
+
+  function bookSanForEngine(chess, study) {
+    if (!game?.focus || !game.opponentBook || !openingBook) return null;
+    const progress = openingProgress(game.focus, study.log, game.playerColor);
+    if (progress?.status === "on-line" && progress.suggestedColor === engineColor(game.playerColor)) {
+      const move = legalMoveBySan(chess, progress.suggestedMove);
+      if (move) return move.san;
+    }
+    const played = study.log.slice(0, study.ply).map(record => record.san);
+    const reply = openingBook.bookReply(played);
+    if (reply) {
+      const move = legalMoveBySan(chess, reply);
+      if (move) return move.san;
+    }
+    const current = openingBook.explore(chess.fen(), study.log.slice(0, study.ply));
+    const choice = directionChoices(current, 1)[0];
+    if (choice) {
+      const move = legalMoveBySan(chess, choice.san);
+      if (move) return move.san;
+    }
+    return null;
+  }
+
   function startGame() {
     if (!attached) return;
     const playerColor = sideSelect.value === "b" ? "b" : "w";
     const level = levelFor(levelSelect.value);
+    const nextFocus = selectedOpening ? focusFromOpening(selectedOpening) : null;
     const next = new Study(new Chess());
+    if (nextFocus) void ensureOpeningBook();
     game = {
       study: next,
       playerColor,
       level,
       depth: level.depth,
+      focus: nextFocus,
+      opponentBook: Boolean(nextFocus && opponentBookCheck.checked),
       finished: false,
       resignation: false,
       result: null,
@@ -266,6 +461,21 @@ export function attachPlay(desk) {
       renderPanel();
       return;
     }
+    const bookSan = bookSanForEngine(chess, game.study);
+    if (bookSan) {
+      const bookMove = legalMoveBySan(chess, bookSan);
+      if (bookMove) {
+        game.entry = null;
+        game.entryFen = null;
+        try {
+          board.play(bookMove.san);
+          afterMove();
+          return;
+        } catch {
+          // Fall back to the engine move below.
+        }
+      }
+    }
     if (!entry?.bestUci) {
       failEngine("Stockfish did not return a move. Try Take back or New game.");
       return;
@@ -345,6 +555,72 @@ export function attachPlay(desk) {
     feedback.append(meta);
   }
 
+  function renderOpeningPlan(study, over) {
+    if (!game?.focus) {
+      openingPlan.hidden = true;
+      openingPlanChoices.replaceChildren();
+      openingPlanNote.hidden = true;
+      openingPlanNote.textContent = "";
+      return;
+    }
+    openingPlan.hidden = false;
+    const focus = game.focus;
+    const progress = openingProgress(focus, study.log, game.playerColor);
+    const played = study.log.slice(0, study.ply);
+    const current = openingBook
+      ? openingBook.explore(study.chess.fen(), played)
+      : { name: null, eco: null, exact: false, continuations: [] };
+    const currentLabel = current.name
+      ? `${current.exact ? "" : "Last known: "}${current.eco} · ${current.name}`
+      : null;
+    openingPlanTitle.textContent = `${focus.eco} · ${focus.name}`;
+    openingPlanChoices.replaceChildren();
+    openingPlanNote.hidden = true;
+    openingPlanNote.textContent = "";
+
+    if (progress?.status === "on-line") {
+      if (progress.suggestedColor === game.playerColor) {
+        openingPlanStatus.textContent = `On line · Play ${progress.suggestedMove} (${progress.matched}/${progress.total})`;
+      } else if (game.opponentBook) {
+        openingPlanStatus.textContent = `On line · Opponent book move: ${progress.suggestedMove}`;
+      } else {
+        openingPlanStatus.textContent = `On line · Next book move: ${progress.suggestedMove}`;
+      }
+    } else if (progress?.status === "off-line") {
+      const who = progress.deviation?.byPlayer ? "You" : "Opponent";
+      openingPlanStatus.textContent = `${who} left the selected line${currentLabel ? ` · ${currentLabel}` : ""}`;
+    } else {
+      openingPlanStatus.textContent = `Selected line complete${currentLabel ? ` · ${currentLabel}` : ""}`;
+    }
+
+    if (over || game.error) return;
+    const playerTurn = study.ply === study.log.length && study.chess.turn() === game.playerColor;
+    if (!playerTurn) return;
+
+    if (progress?.status === "on-line" && progress.suggestedColor === game.playerColor) {
+      const button = action("", () => playPlayerMove(progress.suggestedMove), "line-row opening-choice");
+      button.append(element("strong", `Play ${progress.suggestedMove}`), element("span", `Continue ${focus.name}`));
+      openingPlanChoices.append(button);
+      return;
+    }
+
+    const choices = directionChoices(current, MAX_DIRECTIONS);
+    if (!choices.length) {
+      openingPlanNote.textContent = current.name
+        ? "No named opening moves from here; Stockfish keeps playing normally."
+        : "Out of the opening book; Stockfish keeps playing normally.";
+      openingPlanNote.hidden = false;
+      return;
+    }
+    openingPlanNote.textContent = "Choose a named direction or play your own move.";
+    openingPlanNote.hidden = false;
+    for (const choice of choices) {
+      const button = action("", () => chooseDirection(choice), "line-row opening-choice");
+      button.append(element("strong", choice.san), element("span", `${choice.eco} · ${choice.name}`));
+      openingPlanChoices.append(button);
+    }
+  }
+
   function renderPanel() {
     syncHints();
     if (!game) {
@@ -364,6 +640,7 @@ export function attachPlay(desk) {
     const over = game.finished || Boolean(result);
     const baseSummary = `${sideName(game.playerColor)} · ${game.level.label} (depth ${game.level.depth})`;
     summary.textContent = result ? `${baseSummary} · ${result}` : baseSummary;
+    renderOpeningPlan(study, over);
 
     if (over) {
       const label = resultHeading(result, game.playerColor) || "Game over";
