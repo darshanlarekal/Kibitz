@@ -252,10 +252,10 @@
 
   function openingGuideInfo() {
     const guide = globalThis.__kibitzOpening;
-    const focus = guide?.focusFromOpening?.(config.openingFocus) ?? null;
-    if (!focus) return null;
+    if (!guide) return null;
+    const focus = guide.focusFromOpening?.(config.openingFocus) ?? null;
     const pos = position();
-    if (!pos || pos.transient || pos.unsupported) return { focus, pending: true };
+    if (!pos || pos.transient || pos.unsupported) return focus ? { focus, pending: true } : null;
     const fen = pos.fen || pos.boardFen || "";
     let played;
     if (Array.isArray(pos.moves)) played = guide.normalizeMoves(pos.moves);
@@ -263,7 +263,7 @@
     else return { focus, unknown: true };
     const board = findBoard();
     const playerColor = board ? myColor(board) : "w";
-    const progress = guide.openingProgress(focus, played, playerColor);
+    const progress = focus ? guide.openingProgress(focus, played, playerColor) : null;
     const turn = fen.split(" ")[1];
     const sideToMove = turn === "w" || turn === "b" ? turn : (played.length % 2 ? "b" : "w");
     const info = { focus, pos, played, playerColor, sideToMove, progress, current: null, suggestedUci: null };
@@ -807,6 +807,7 @@
       .kibitz-opening-head { display:flex; align-items:center; justify-content:space-between; gap:6px; }
       .kibitz-opening-title { font:600 11px/1.3 system-ui, sans-serif; color:#d9a84e; overflow-wrap:anywhere; }
       .kibitz-opening-clear { padding:2px 6px; font-size:10px; }
+      .kibitz-opening-clear[hidden] { display:none; }
       .kibitz-opening-warning { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#e0a880; }
       .kibitz-opening-status { margin:0; font:500 11px/1.35 system-ui, sans-serif; color:#f1e8d5; }
       .kibitz-opening-note { margin:0; font:500 10px/1.3 system-ui, sans-serif; color:#a89c86; }
@@ -1391,7 +1392,11 @@
   }
 
   function applyConfig(next) {
+    const openingChanged = "openingFocus" in next &&
+      JSON.stringify(next.openingFocus ?? null) !== JSON.stringify(config.openingFocus ?? null);
+    if (openingChanged) openingBookFailed = false;
     configure(next);
+    if (openingChanged && lastData) draw(lastData);
     if (next.engine) {
       const board = findBoard();
       if (board?.parentElement) applyUiPosition(board.parentElement);
@@ -1404,44 +1409,55 @@
     const card = panel?.querySelector?.(".kibitz-opening");
     if (!card) return;
     const focus = globalThis.__kibitzOpening?.focusFromOpening?.(config.openingFocus) ?? null;
-    if (!focus) {
-      card.hidden = true;
-      return;
-    }
     card.hidden = false;
     const title = panel.querySelector(".kibitz-opening-title");
-    if (title) title.textContent = `${focus.eco} · ${focus.name}`;
+    const clear = panel.querySelector(".kibitz-opening-clear");
     const status = panel.querySelector(".kibitz-opening-status");
     const choices = panel.querySelector(".kibitz-opening-choices");
     const note = panel.querySelector(".kibitz-opening-note");
+    if (title) title.textContent = focus ? `${focus.eco} · ${focus.name}` : "Openings";
+    if (clear) clear.hidden = !focus;
     if (choices && typeof choices.replaceChildren === "function") choices.replaceChildren();
     if (note) {
       note.hidden = true;
       note.textContent = "";
     }
     const info = openingGuideInfo();
-    if (!info || info.pending) return;
     if (!status) return;
+    if (!info || info.pending) {
+      status.textContent = "Waiting for a board position…";
+      return;
+    }
     if (info.unknown) {
       status.textContent = "Move history unavailable on this board.";
       return;
     }
-    const progress = info.progress;
     const currentLabel = info.current?.name
       ? `${info.current.exact ? "" : "Last known: "}${info.current.eco} · ${info.current.name}`
       : null;
-    if (progress?.status === "on-line") {
-      status.textContent = progress.suggestedColor === info.playerColor
-        ? `On line · Play ${progress.suggestedMove} (${progress.matched}/${progress.total})`
-        : `On line · Wait for ${progress.suggestedMove} (${progress.matched}/${progress.total})`;
-    } else if (progress?.status === "off-line") {
-      const who = progress.deviation?.byPlayer ? "You" : "Opponent";
-      status.textContent = `${who} left the line${currentLabel ? ` · ${currentLabel}` : ""}`;
+    if (title && !focus && currentLabel) title.textContent = currentLabel;
+    const progress = info.progress;
+    if (focus) {
+      if (progress?.status === "on-line") {
+        status.textContent = progress.suggestedColor === info.playerColor
+          ? `On line · Play ${progress.suggestedMove} (${progress.matched}/${progress.total})`
+          : `On line · Wait for ${progress.suggestedMove} (${progress.matched}/${progress.total})`;
+      } else if (progress?.status === "off-line") {
+        const who = progress.deviation?.byPlayer ? "You" : "Opponent";
+        status.textContent = `${who} left the line${currentLabel ? ` · ${currentLabel}` : ""}`;
+      } else {
+        status.textContent = `Line complete${currentLabel ? ` · ${currentLabel}` : ""}`;
+      }
+      if (progress?.status === "on-line" || info.sideToMove !== info.playerColor) return;
     } else {
-      status.textContent = `Line complete${currentLabel ? ` · ${currentLabel}` : ""}`;
+      if (info.sideToMove !== info.playerColor) {
+        status.textContent = "Opponent to move · suggestions appear on your turn.";
+        return;
+      }
+      status.textContent = "Choose an opening from here:";
     }
-    if (progress?.status === "on-line" || info.sideToMove !== info.playerColor) return;
     if (!openingBook) {
+      if (openingBookLoading) status.textContent = "Loading opening book…";
       if (openingBookFailed && note) {
         note.textContent = "Opening book unavailable. Reload the extension.";
         note.hidden = false;
@@ -1458,7 +1474,7 @@
       }
       return;
     }
-    if (note) {
+    if (note && focus) {
       note.textContent = "Choose a direction:";
       note.hidden = false;
     }
@@ -1681,9 +1697,8 @@
     const next = { ...config, ...remote };
     if (JSON.stringify(next) === JSON.stringify(config)) return;
     const paletteChanged = next.palette !== config.palette;
-    if (JSON.stringify(next.openingFocus ?? null) !== JSON.stringify(config.openingFocus ?? null)) {
-      openingBookFailed = false;
-    }
+    const openingChanged = JSON.stringify(next.openingFocus ?? null) !== JSON.stringify(config.openingFocus ?? null);
+    if (openingChanged) openingBookFailed = false;
     config = next;
     try {
       localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
@@ -1693,7 +1708,7 @@
     syncPanel();
     const board = findBoard();
     if (board?.parentElement) applyUiPosition(board.parentElement);
-    if (paletteChanged && lastData) draw(lastData);
+    if ((paletteChanged || openingChanged) && lastData) draw(lastData);
     globalThis.__kibitzDriver?.refresh?.();
   }
 

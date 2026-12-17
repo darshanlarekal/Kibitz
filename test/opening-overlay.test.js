@@ -11,6 +11,8 @@ const overlayScripts = {
 };
 
 const BOOK_TSV = [
+  "B00\tKing's Pawn Game\te4\tposition-start-b w KQkq -\te2e4",
+  "A40\tQueen's Pawn Game\td4\tposition-start-d w KQkq -\td2d4",
   "C50\tItalian Game\te4 e5 Nf3 Nc6 Bc4\tposition-one w KQkq -\te2e4 e7e5 g1f3 b8c6 f1c4",
   "C50\tItalian Game: Giuoco Piano\te4 e5 Nf3 Nc6 Bc4 Bc5\tposition-two w KQkq -\te2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
   "C55\tItalian Game: Two Knights Defense\te4 e5 Nf3 Nc6 Bc4 Nf6\tposition-three w KQkq -\te2e4 e7e5 g1f3 b8c6 f1c4 g8f6",
@@ -303,6 +305,58 @@ for (const site of ["lichess", "chess.com"]) {
     panel.querySelector(".kibitz-opening-clear").dispatchEvent(new Event("click"));
     await flush();
     assert.equal(page.data["kibitz.config"].openingFocus, null);
-    assert.equal(panel.querySelector(".kibitz-opening").hidden, true);
+    const cleared = panel.querySelector(".kibitz-opening");
+    assert.equal(cleared.hidden, false);
+    assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B20 · Sicilian Defense");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "Choose an opening from here:");
+    assert.equal(panel.querySelector(".kibitz-opening-clear").hidden, true);
+    assert.ok(panel.querySelector(".kibitz-opening-choices").children.some((button) =>
+      button.textContent.startsWith("Nf3 · B27")
+    ));
+  });
+
+  test(`${site}: without a focus, the overlay lists named openings from the current position`, async () => {
+    const page = makePage(site, { fen: new Chess().fen(), moves: [], openingFocus: null });
+    await flush();
+    const panel = page.body.querySelector(".kibitz-panel");
+    const card = panel.querySelector(".kibitz-opening");
+    assert.equal(card.hidden, false);
+    assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "Openings");
+    assert.match(panel.querySelector(".kibitz-opening-warning").textContent, /Unrated games only/);
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "Choose an opening from here:");
+    assert.equal(panel.querySelector(".kibitz-opening-clear").hidden, true);
+    const choices = panel.querySelector(".kibitz-opening-choices");
+    const names = choices.children.map((button) => button.textContent);
+    assert.ok(names.some((text) => text.includes("e4 · B00 King's Pawn Game")));
+    assert.ok(names.some((text) => text.includes("d4 · A40 Queen's Pawn Game")));
+    choices.children.find((button) => button.textContent.startsWith("e4 · B00")).dispatchEvent(new Event("click"));
+    await flush();
+    const saved = page.data["kibitz.config"];
+    assert.equal(saved.openingFocus.eco, "B00");
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.openingFocus.moves)), ["e4"]);
+    assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B00 · King's Pawn Game");
+    assert.equal(panel.querySelector(".kibitz-opening-clear").hidden, false);
+  });
+
+  test(`${site}: the in-game chooser lists continuations from the current position`, async () => {
+    const chess = new Chess();
+    chess.move("e4");
+    chess.move("c5");
+    const page = makePage(site, { fen: chess.fen(), moves: ["e4", "c5"], openingFocus: null });
+    await flush();
+    const panel = page.body.querySelector(".kibitz-panel");
+    assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B20 · Sicilian Defense");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "Choose an opening from here:");
+    page.env.__kibitzOverlay.draw({ turn: "w", eval: null });
+    const choices = panel.querySelector(".kibitz-opening-choices");
+    assert.ok(choices.children.some((button) => button.textContent === "Nf3 · B27 Sicilian Defense"));
+    choices.children.find((button) => button.textContent.startsWith("Nf3 · B27")).dispatchEvent(new Event("click"));
+    await flush();
+    assert.equal(page.data["kibitz.config"].openingFocus.eco, "B27");
+    assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B27 · Sicilian Defense");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "On line · Play Nf3 (2/3)");
+    const bookPaths = page.body.querySelector("svg.kibitz-overlay").children
+      .filter((child) => child.getAttribute("data-kibitz-book-arrow") === "1");
+    assert.ok(bookPaths.length > 0);
   });
 }

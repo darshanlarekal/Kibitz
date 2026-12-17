@@ -68,10 +68,12 @@
 - Offline Stockfish Lite in the extension: when the local server is off, the
   default Lite hints use a bundled Stockfish 19 Lite browser engine.
   Stockfish Full, Maia and the local coach page still use `127.0.0.1:4173`.
-- **Opening focus in the extension:** choose an opening from the bundled book
-  in the toolbar popup. The K panel guides your moves and draws a dashed
-  book arrow; **Unrated games only — not for rated play** is shown in the
-  popup and panel. After a deviation, pick a named direction from the panel.
+- **Opening focus in the extension:** the K panel lists named openings and
+  book moves from the current position, so you can pick a line without knowing
+  opening names in advance, or search the full book in the toolbar popup. It
+  guides your moves with a dashed book arrow; **Unrated games only — not for
+  rated play** is shown in the popup and panel. After a deviation, pick a
+  named direction from the panel.
 - Maia 3 rating, temperature, and Top P controls in the K panel and toolbar popup.
 - Separate board readers for lichess and chess.com.
 - Local analysis: the extension talks to your engine at `127.0.0.1:4173` when
@@ -346,10 +348,12 @@ for example after changing the selection while hints are paused.
   Stockfish Lite works built in when the server is off.
 - Depth: 8 to 18 for Stockfish.
 - Coach: Auto, White, or Black.
-- Opening focus: in the toolbar popup, search the bundled opening book by
-  name or ECO and select a line such as `Italian Game`. The K panel shows
-  **On line · Play Bc4**, draws a dashed ivory book arrow for your next move,
-  and lists named directions when you or the opponent leave the line.
+- Opening focus: in the K panel, pick from the named openings available at
+  the current position (or use **Clear** to return to that list). The toolbar
+  popup can also search the bundled opening book by name or ECO and select a
+  line such as `Italian Game`. The K panel shows **On line · Play Bc4**, draws
+  a dashed ivory book arrow for your next move, and lists named directions
+  when you or the opponent leave the line.
   **Unrated games and study only — do not use opening guidance in rated
   games.** Clear it from the panel or popup. The book is shipped inside the
   extension, so this works without a server or network connection.
