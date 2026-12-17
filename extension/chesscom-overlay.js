@@ -1448,13 +1448,11 @@
       } else {
         status.textContent = `Line complete${currentLabel ? ` · ${currentLabel}` : ""}`;
       }
-      if (progress?.status === "on-line" || info.sideToMove !== info.playerColor) return;
+      if (progress?.status === "on-line") return;
     } else {
-      if (info.sideToMove !== info.playerColor) {
-        status.textContent = "Opponent to move · suggestions appear on your turn.";
-        return;
-      }
-      status.textContent = "Choose an opening from here:";
+      status.textContent = info.sideToMove !== info.playerColor
+        ? "Opponent to move · choose a line to follow:"
+        : "Choose an opening from here:";
     }
     if (!openingBook) {
       if (openingBookLoading) status.textContent = "Loading opening book…";

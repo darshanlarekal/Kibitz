@@ -359,4 +359,38 @@ for (const site of ["lichess", "chess.com"]) {
       .filter((child) => child.getAttribute("data-kibitz-book-arrow") === "1");
     assert.ok(bookPaths.length > 0);
   });
+
+  test(`${site}: a player can choose an opening line while the opponent is to move`, async () => {
+    const chess = new Chess();
+    chess.move("e4");
+    const page = makePage(site, { fen: chess.fen(), moves: ["e4"], openingFocus: null });
+    await flush();
+    const panel = page.body.querySelector(".kibitz-panel");
+    assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B00 · King's Pawn Game");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent,
+      "Opponent to move · choose a line to follow:");
+    const choices = panel.querySelector(".kibitz-opening-choices");
+    const sicilian = choices.children.find((button) => button.textContent.startsWith("c5 · B20"));
+    assert.ok(sicilian);
+    sicilian.dispatchEvent(new Event("click"));
+    await flush();
+    const saved = page.data["kibitz.config"];
+    assert.equal(saved.openingFocus.eco, "B20");
+    assert.equal(saved.openingFocus.name, "Sicilian Defense");
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.openingFocus.moves)), ["e4", "c5"]);
+    assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B20 · Sicilian Defense");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "On line · Wait for c5 (1/2)");
+    assert.equal(panel.querySelector(".kibitz-opening-choices").children.length, 0);
+
+    chess.move("c5");
+    const after = makePage(site, { fen: chess.fen(), moves: ["e4", "c5"], openingFocus: saved.openingFocus });
+    await flush();
+    const afterPanel = after.body.querySelector(".kibitz-panel");
+    assert.equal(afterPanel.querySelector(".kibitz-opening-title").textContent, "B20 · Sicilian Defense");
+    assert.equal(afterPanel.querySelector(".kibitz-opening-status").textContent,
+      "Line complete · B20 · Sicilian Defense");
+    assert.ok(afterPanel.querySelector(".kibitz-opening-choices").children.some((button) =>
+      button.textContent.startsWith("Nf3 · B27")
+    ));
+  });
 }
