@@ -48,6 +48,7 @@
     if (typeof tsv !== "string" || !tsv.trim()) throw new Error("Opening book is empty.");
     const entries = [];
     const byPosition = new Map();
+    const lineCounts = new Map();
     for (const line of tsv.split(/\r?\n/)) {
       if (!line.trim()) continue;
       const columns = line.split("\t");
@@ -66,9 +67,13 @@
       entries.push(entry);
       const key = positionKeyFromFen(position);
       if (key) byPosition.set(key, entry);
+      for (let length = 1; length <= moves.length; length++) {
+        const lineKey = moves.slice(0, length).join("\u0000");
+        lineCounts.set(lineKey, (lineCounts.get(lineKey) || 0) + 1);
+      }
     }
     if (!entries.length) throw new Error("Opening book has no entries.");
-    return { entries, byPosition, searchRows: null };
+    return { entries, byPosition, searchRows: null, lineCounts };
   }
 
   function matchScore(row, query, tokens) {
@@ -80,6 +85,72 @@
     if (tokens.every(token => words.some(word => word.startsWith(token)))) return 4;
     if (row.name.includes(query)) return 5;
     return 6;
+  }
+
+  function getPrefixRows(book, played) {
+    const key = played.join("\u0000");
+    if (!book.prefixRows) book.prefixRows = new Map();
+    const cached = book.prefixRows.get(key);
+    if (cached) return cached;
+    const unique = new Map();
+    book.entries.forEach((entry, index) => {
+      if (entry.moves.length < played.length || !startsWith(entry.moves, played)) return;
+      const nameKey = `${entry.eco}\t${entry.name}`;
+      const existing = unique.get(nameKey);
+      if (!existing || entry.moves.length < existing.length) {
+        unique.set(nameKey, {
+          entry,
+          index,
+          length: entry.moves.length,
+          weight: book.lineCounts?.get(entry.moves.join("\u0000")) || 0,
+          name: fold(entry.name),
+          eco: fold(entry.eco),
+        });
+      }
+    });
+    const rows = [...unique.values()].sort((a, b) =>
+      a.length - b.length || b.weight - a.weight || a.index - b.index
+    );
+    if (book.prefixRows.size >= 64) book.prefixRows.clear();
+    book.prefixRows.set(key, rows);
+    return rows;
+  }
+
+  function browseOpenings(book, played, query = "", limit = 40) {
+    if (!book || !Array.isArray(book.entries)) return { total: 0, matches: [] };
+    const prefix = normalizeMoves(played);
+    const rows = getPrefixRows(book, prefix);
+    let max = Math.floor(Number(limit));
+    if (!Number.isFinite(max) || max <= 0) max = 40;
+    const folded = fold(typeof query === "string" ? query : "");
+    let selected;
+    if (folded) {
+      const tokens = folded.split(" ");
+      const matches = [];
+      for (const row of rows) {
+        const haystack = `${row.eco} ${row.name}`;
+        if (!tokens.every(token => haystack.includes(token))) continue;
+        matches.push({ row, score: matchScore(row, folded, tokens) });
+      }
+      matches.sort((a, b) =>
+        a.score - b.score ||
+        a.row.length - b.row.length ||
+        b.row.weight - a.row.weight ||
+        a.row.index - b.row.index
+      );
+      selected = matches.map(({ row }) => row);
+    } else {
+      selected = rows;
+    }
+    return {
+      total: selected.length,
+      matches: selected.slice(0, max).map(({ entry }) => ({
+        name: entry.name,
+        eco: entry.eco,
+        moves: entry.moves.slice(),
+        ucis: entry.ucis.slice(),
+      })),
+    };
   }
 
   function getSearchRows(book) {
@@ -380,6 +451,7 @@
     WARNING,
     MAX_DIRECTIONS,
     START_PLACEMENT,
+    browseOpenings,
     normalizeSan,
     normalizeMoves,
     positionKeyFromFen,

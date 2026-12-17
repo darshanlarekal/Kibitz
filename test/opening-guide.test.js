@@ -87,6 +87,54 @@ test("bookPosition keeps continuations named only deeper in the book", () => {
   });
 });
 
+test("browseOpenings filters named plans by moves, name and ECO", () => {
+  const { guide } = loadGuide();
+  const book = guide.parseBook(OPENING_BOOK_TSV);
+  const all = guide.browseOpenings(book, [], "", 5);
+  assert.equal(all.total, 3332);
+  assert.equal(all.matches.length, 5);
+  assert.deepEqual(plain(all.matches[0]), {
+    name: "King's Pawn Game",
+    eco: "B00",
+    moves: ["e4"],
+    ucis: [],
+  });
+  assert.equal(all.matches[1].name, "Queen's Pawn Game");
+
+  const afterE4 = guide.browseOpenings(book, ["e4"], "", 2000);
+  assert.equal(afterE4.total, 1833);
+  assert.ok(afterE4.matches.some((opening) => opening.name === "Sicilian Defense" && opening.eco === "B20"));
+  assert.ok(afterE4.matches.every((opening) => opening.moves[0] === "e4"));
+  assert.ok(afterE4.matches.every((opening) => !opening.name.startsWith("Amar")));
+
+  const sicilian = guide.browseOpenings(book, ["e4", "c5"], "", 1000);
+  assert.equal(sicilian.total, 365);
+  assert.ok(sicilian.matches.every((opening) => opening.moves[0] === "e4" && opening.moves[1] === "c5"));
+  assert.ok(sicilian.matches.some((opening) => opening.name === "Sicilian Defense: Najdorf Variation"));
+
+  const najdorf = guide.browseOpenings(book, ["e4", "c5"], "najdorf", 3);
+  assert.equal(najdorf.total, 28);
+  assert.equal(najdorf.matches.length, 3);
+  assert.equal(najdorf.matches[0].name, "Sicilian Defense: Najdorf Variation");
+  assert.equal(najdorf.matches[0].eco, "B90");
+  assert.ok(najdorf.matches[0].moves.join(" ").startsWith("e4 c5 Nf3 d6"));
+
+  const wrongPrefix = guide.browseOpenings(book, ["d4"], "italian", 10);
+  assert.equal(wrongPrefix.total, 0);
+  assert.deepEqual(plain(wrongPrefix.matches), []);
+
+  const deepBook = guide.parseBook([
+    "B01\tScandinavian Defense\te4 d5\tposition-six b KQkq -\te2e4 d7d5",
+    "B01\tScandinavian Defense: Main Line\te4 d5 exd5 Qxd5 Nc3 Qa5\tposition-seven w KQkq -\te2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
+  ].join("\n"));
+  const limited = guide.browseOpenings(deepBook, ["e4", "d5"], "", 1);
+  assert.equal(limited.total, 2);
+  assert.equal(limited.matches.length, 1);
+  const full = guide.browseOpenings(deepBook, ["e4", "d5"], "", 2);
+  assert.equal(full.matches[1].name, "Scandinavian Defense: Main Line");
+  assert.deepEqual(plain(full.matches[1].ucis), ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5"]);
+});
+
 test("parseBook keeps only valid UCI move sequences and bookPosition returns named continuations", () => {
   const { guide } = loadGuide();
   const book = guide.parseBook(ITALIAN_TSV);

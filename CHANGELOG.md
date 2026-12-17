@@ -12,10 +12,11 @@ All notable changes to Kibitz are documented here. The project follows
   Stockfish follow book replies, and choose a new named direction when the
   opponent leaves the line.
 - Opening focus in the browser extension: choose an opening in the toolbar
-  popup or from the K panel's list of named openings and book moves at the
-  current position. Follow the selected line with a dashed book arrow and
-  K-panel guidance, and pick named directions after a deviation on Lichess or
-  Chess.com. A persistent warning marks it for unrated games and study only.
+  popup or from the K panel's searchable list of opening plans compatible
+  with the moves already played. Follow the selected line with a dashed book
+  arrow and K-panel guidance, and pick named directions after a deviation on
+  Lichess or Chess.com. A persistent warning marks it for unrated games and
+  study only.
 
 ## [1.0.0] - 2026-12-15
 

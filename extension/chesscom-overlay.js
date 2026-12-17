@@ -14,9 +14,12 @@
   let storageListener = null;
   let uiHidden = false;
   let arrowsHidden = false;
+  const OPENING_LIST_PAGE = 40;
   let openingBook = null;
   let openingBookLoading = false;
   let openingBookFailed = false;
+  let openingQuery = "";
+  let openingListLimit = OPENING_LIST_PAGE;
   try {
     config = { ...config, ...JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}") };
   } catch {
@@ -811,7 +814,11 @@
       .kibitz-opening-warning { margin:0; font:600 10px/1.3 system-ui, sans-serif; color:#e0a880; }
       .kibitz-opening-status { margin:0; font:500 11px/1.35 system-ui, sans-serif; color:#f1e8d5; }
       .kibitz-opening-note { margin:0; font:500 10px/1.3 system-ui, sans-serif; color:#a89c86; }
-      .kibitz-opening-choices { display:flex; flex-direction:column; gap:4px; }
+      .kibitz-opening-search { box-sizing:border-box; width:100%; background:#14110c; color:#f1e8d5;
+        border:1px solid #463d2e; border-radius:5px; padding:4px 6px; font:500 10.5px system-ui, sans-serif; }
+      .kibitz-opening-search[hidden] { display:none; }
+      .kibitz-opening-search::placeholder { color:#8d816c; }
+      .kibitz-opening-choices { display:flex; flex-direction:column; gap:4px; max-height:210px; overflow-y:auto; scrollbar-width:thin; }
       .kibitz-opening-choice { text-align:left; padding:5px 6px; border-radius:5px; border:1px solid #463d2e;
         background:#1b1710; color:#f1e8d5; font:500 10.5px/1.3 system-ui, sans-serif; cursor:pointer; }
       .kibitz-opening-choice:hover { border-color:#d9a84e; color:#d9a84e; }
@@ -1154,17 +1161,31 @@
     const openingTitle = make("span", "kibitz-opening-title");
     const openingClear = make("button", "kibitz-btn kibitz-opening-clear", "Clear");
     openingClear.type = "button";
-    openingClear.addEventListener("click", () => applyConfig({ openingFocus: null }));
+    openingClear.addEventListener("click", () => {
+      openingQuery = "";
+      openingListLimit = OPENING_LIST_PAGE;
+      applyConfig({ openingFocus: null });
+    });
     openingHead.append(openingTitle, openingClear);
     const openingWarning = make("p", "kibitz-opening-warning", "Unrated games only · not for rated play");
     const openingStatus = make("p", "kibitz-opening-status");
     openingStatus.setAttribute("role", "status");
+    const openingSearch = make("input", "kibitz-opening-search");
+    openingSearch.type = "search";
+    openingSearch.placeholder = "Search openings (name or ECO)";
+    openingSearch.autocomplete = "off";
+    openingSearch.setAttribute("aria-label", "Search openings compatible with this game");
+    openingSearch.addEventListener("input", () => {
+      openingQuery = openingSearch.value;
+      openingListLimit = OPENING_LIST_PAGE;
+      syncOpeningPanel(panel);
+    });
     const openingChoices = make("div", "kibitz-opening-choices");
     openingChoices.setAttribute("role", "group");
-    openingChoices.setAttribute("aria-label", "Opening directions");
+    openingChoices.setAttribute("aria-label", "Opening choices");
     const openingNote = make("p", "kibitz-opening-note");
     openingNote.hidden = true;
-    openingCard.append(openingHead, openingWarning, openingStatus, openingChoices, openingNote);
+    openingCard.append(openingHead, openingWarning, openingStatus, openingSearch, openingChoices, openingNote);
 
     const movesRow = make("div", "kibitz-row");
     movesRow.append(make("span", "", "Top moves"));
@@ -1412,11 +1433,16 @@
     card.hidden = false;
     const title = panel.querySelector(".kibitz-opening-title");
     const clear = panel.querySelector(".kibitz-opening-clear");
+    const search = panel.querySelector(".kibitz-opening-search");
     const status = panel.querySelector(".kibitz-opening-status");
     const choices = panel.querySelector(".kibitz-opening-choices");
     const note = panel.querySelector(".kibitz-opening-note");
     if (title) title.textContent = focus ? `${focus.eco} · ${focus.name}` : "Openings";
     if (clear) clear.hidden = !focus;
+    if (search) {
+      search.hidden = Boolean(focus);
+      if (search.value !== openingQuery) search.value = openingQuery;
+    }
     if (choices && typeof choices.replaceChildren === "function") choices.replaceChildren();
     if (note) {
       note.hidden = true;
@@ -1451,14 +1477,58 @@
       if (progress?.status === "on-line") return;
     } else {
       status.textContent = info.sideToMove !== info.playerColor
-        ? "Opponent to move · choose a line to follow:"
-        : "Choose an opening from here:";
+        ? "Opponent to move · choose an opening plan:"
+        : "Choose an opening compatible with your moves:";
     }
     if (!openingBook) {
       if (openingBookLoading) status.textContent = "Loading opening book…";
       if (openingBookFailed && note) {
         note.textContent = "Opening book unavailable. Reload the extension.";
         note.hidden = false;
+      }
+      return;
+    }
+    if (!focus) {
+      const result = globalThis.__kibitzOpening.browseOpenings(openingBook, info.played, openingQuery, openingListLimit);
+      if (note) {
+        if (!result.total) {
+          note.textContent = openingQuery.trim()
+            ? "No compatible openings match that search."
+            : "No openings match this game line; play normally.";
+          note.hidden = false;
+        } else {
+          note.textContent = result.total > result.matches.length
+            ? `Showing ${result.matches.length} of ${result.total} compatible openings — search or show more.`
+            : `${result.total} compatible opening${result.total === 1 ? "" : "s"}.`;
+          note.hidden = false;
+        }
+      }
+      if (!choices) return;
+      for (const opening of result.matches) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "kibitz-opening-choice";
+        button.textContent = `${opening.eco} · ${opening.name} — ${opening.moves.join(" ")}`;
+        button.title = `${opening.eco} · ${opening.name}: ${opening.moves.join(" ")}`;
+        button.addEventListener("click", () => {
+          const next = globalThis.__kibitzOpening.focusFromOpening(opening);
+          if (!next) return;
+          openingQuery = "";
+          openingListLimit = OPENING_LIST_PAGE;
+          applyConfig({ openingFocus: next });
+        });
+        choices.append(button);
+      }
+      if (result.total > result.matches.length) {
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "kibitz-opening-choice kibitz-opening-more";
+        more.textContent = `Show ${Math.min(OPENING_LIST_PAGE, result.total - result.matches.length)} more`;
+        more.addEventListener("click", () => {
+          openingListLimit += OPENING_LIST_PAGE;
+          syncOpeningPanel(panel);
+        });
+        choices.append(more);
       }
       return;
     }

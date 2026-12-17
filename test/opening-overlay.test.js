@@ -310,10 +310,11 @@ for (const site of ["lichess", "chess.com"]) {
     const cleared = panel.querySelector(".kibitz-opening");
     assert.equal(cleared.hidden, false);
     assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B20 · Sicilian Defense");
-    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "Choose an opening from here:");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent,
+      "Choose an opening compatible with your moves:");
     assert.equal(panel.querySelector(".kibitz-opening-clear").hidden, true);
     assert.ok(panel.querySelector(".kibitz-opening-choices").children.some((button) =>
-      button.textContent.startsWith("Nf3 · B27")
+      button.textContent.startsWith("B27 · Sicilian Defense")
     ));
   });
 
@@ -325,19 +326,24 @@ for (const site of ["lichess", "chess.com"]) {
     assert.equal(card.hidden, false);
     assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "Openings");
     assert.match(panel.querySelector(".kibitz-opening-warning").textContent, /Unrated games only/);
-    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "Choose an opening from here:");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent,
+      "Choose an opening compatible with your moves:");
     assert.equal(panel.querySelector(".kibitz-opening-clear").hidden, true);
     const choices = panel.querySelector(".kibitz-opening-choices");
     const names = choices.children.map((button) => button.textContent);
-    assert.ok(names.some((text) => text.includes("e4 · B00 King's Pawn Game")));
-    assert.ok(names.some((text) => text.includes("d4 · A40 Queen's Pawn Game")));
-    choices.children.find((button) => button.textContent.startsWith("e4 · B00")).dispatchEvent(new Event("click"));
+    assert.ok(names.some((text) => text.includes("B00 · King's Pawn Game — e4")));
+    assert.ok(names.some((text) => text.includes("A40 · Queen's Pawn Game — d4")));
+    const search = panel.querySelector(".kibitz-opening-search");
+    assert.equal(search.hidden, false);
+    choices.children.find((button) => button.textContent.startsWith("B00 · King's Pawn Game"))
+      .dispatchEvent(new Event("click"));
     await flush();
     const saved = page.data["kibitz.config"];
     assert.equal(saved.openingFocus.eco, "B00");
     assert.deepEqual(JSON.parse(JSON.stringify(saved.openingFocus.moves)), ["e4"]);
     assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B00 · King's Pawn Game");
     assert.equal(panel.querySelector(".kibitz-opening-clear").hidden, false);
+    assert.equal(search.hidden, true);
   });
 
   test(`${site}: the in-game chooser lists continuations from the current position`, async () => {
@@ -348,11 +354,14 @@ for (const site of ["lichess", "chess.com"]) {
     await flush();
     const panel = page.body.querySelector(".kibitz-panel");
     assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B20 · Sicilian Defense");
-    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "Choose an opening from here:");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent,
+      "Choose an opening compatible with your moves:");
     page.env.__kibitzOverlay.draw({ turn: "w", eval: null });
     const choices = panel.querySelector(".kibitz-opening-choices");
-    assert.ok(choices.children.some((button) => button.textContent === "Nf3 · B27 Sicilian Defense"));
-    choices.children.find((button) => button.textContent.startsWith("Nf3 · B27")).dispatchEvent(new Event("click"));
+    assert.ok(choices.children.some((button) =>
+      button.textContent === "B27 · Sicilian Defense — e4 c5 Nf3"));
+    choices.children.find((button) => button.textContent.startsWith("B27 · Sicilian Defense"))
+      .dispatchEvent(new Event("click"));
     await flush();
     assert.equal(page.data["kibitz.config"].openingFocus.eco, "B27");
     assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B27 · Sicilian Defense");
@@ -370,17 +379,23 @@ for (const site of ["lichess", "chess.com"]) {
     await flush();
     const panel = page.body.querySelector(".kibitz-panel");
     assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B01 · Scandinavian Defense");
-    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "Choose an opening from here:");
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent,
+      "Choose an opening compatible with your moves:");
     const choices = panel.querySelector(".kibitz-opening-choices");
-    const exd5 = choices.children.find((button) => button.textContent === "exd5 · B01 Scandinavian Defense");
-    assert.ok(exd5);
-    exd5.dispatchEvent(new Event("click"));
+    const names = choices.children.map((button) => button.textContent);
+    assert.ok(names.some((text) => text === "B01 · Scandinavian Defense — e4 d5"));
+    const mainLine = choices.children.find((button) =>
+      button.textContent.startsWith("B01 · Scandinavian Defense: Mieses-Kotrč Variation"));
+    assert.ok(mainLine);
+    assert.match(mainLine.textContent, /e4 d5 exd5 Qxd5$/);
+    mainLine.dispatchEvent(new Event("click"));
     await flush();
     const saved = page.data["kibitz.config"].openingFocus;
     assert.equal(saved.eco, "B01");
-    assert.deepEqual(JSON.parse(JSON.stringify(saved.moves)), ["e4", "d5", "exd5"]);
-    assert.deepEqual(JSON.parse(JSON.stringify(saved.ucis)), ["e2e4", "d7d5", "e4d5"]);
-    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "On line · Play exd5 (2/3)");
+    assert.equal(saved.name, "Scandinavian Defense: Mieses-Kotrč Variation");
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.moves)), ["e4", "d5", "exd5", "Qxd5"]);
+    assert.deepEqual(JSON.parse(JSON.stringify(saved.ucis)), ["e2e4", "d7d5", "e4d5", "d8d5"]);
+    assert.equal(panel.querySelector(".kibitz-opening-status").textContent, "On line · Play exd5 (2/4)");
     page.env.__kibitzOverlay.draw({ turn: "w", eval: null });
     const bookPaths = page.body.querySelector("svg.kibitz-overlay").children
       .filter((child) => child.getAttribute("data-kibitz-book-arrow") === "1");
@@ -395,9 +410,11 @@ for (const site of ["lichess", "chess.com"]) {
     const panel = page.body.querySelector(".kibitz-panel");
     assert.equal(panel.querySelector(".kibitz-opening-title").textContent, "B00 · King's Pawn Game");
     assert.equal(panel.querySelector(".kibitz-opening-status").textContent,
-      "Opponent to move · choose a line to follow:");
+      "Opponent to move · choose an opening plan:");
     const choices = panel.querySelector(".kibitz-opening-choices");
-    const sicilian = choices.children.find((button) => button.textContent.startsWith("c5 · B20"));
+    const names = choices.children.map((button) => button.textContent);
+    assert.ok(names.every((text) => / — e4\b/.test(text)));
+    const sicilian = choices.children.find((button) => button.textContent.startsWith("B20 · Sicilian Defense"));
     assert.ok(sicilian);
     sicilian.dispatchEvent(new Event("click"));
     await flush();
@@ -419,5 +436,38 @@ for (const site of ["lichess", "chess.com"]) {
     assert.ok(afterPanel.querySelector(".kibitz-opening-choices").children.some((button) =>
       button.textContent.startsWith("Nf3 · B27")
     ));
+  });
+
+  test(`${site}: opening search filters plans compatible with the played moves`, async () => {
+    const chess = new Chess();
+    chess.move("e4");
+    chess.move("c5");
+    const page = makePage(site, { fen: chess.fen(), moves: ["e4", "c5"], openingFocus: null });
+    await flush();
+    const panel = page.body.querySelector(".kibitz-panel");
+    const search = panel.querySelector(".kibitz-opening-search");
+    const choices = panel.querySelector(".kibitz-opening-choices");
+    assert.equal(search.hidden, false);
+    assert.ok(choices.children.length >= 2);
+    assert.ok(choices.children.every((button) => button.textContent.includes("Sicilian Defense")));
+    assert.ok(choices.children.every((button) => !button.textContent.startsWith("A40")));
+
+    search.value = "italian";
+    search.dispatchEvent(new Event("input"));
+    await flush();
+    assert.equal(choices.children.length, 0);
+    assert.match(panel.querySelector(".kibitz-opening-note").textContent,
+      /No compatible openings match that search/);
+
+    search.value = "B27";
+    search.dispatchEvent(new Event("input"));
+    await flush();
+    assert.equal(choices.children.length, 1);
+    assert.match(choices.children[0].textContent, /^B27 · Sicilian Defense — e4 c5 Nf3$/);
+    choices.children[0].dispatchEvent(new Event("click"));
+    await flush();
+    assert.equal(search.value, "");
+    assert.equal(search.hidden, true);
+    assert.equal(page.data["kibitz.config"].openingFocus.eco, "B27");
   });
 }

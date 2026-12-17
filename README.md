@@ -68,9 +68,10 @@
 - Offline Stockfish Lite in the extension: when the local server is off, the
   default Lite hints use a bundled Stockfish 19 Lite browser engine.
   Stockfish Full, Maia and the local coach page still use `127.0.0.1:4173`.
-- **Opening focus in the extension:** the K panel lists named openings and
-  book moves from the current position, so you can pick a line without knowing
-  opening names in advance, or search the full book in the toolbar popup. It
+- **Opening focus in the extension:** the K panel lists every named opening
+  plan compatible with the moves already played, filtered as the game
+  progresses and searchable by name or ECO. Pick a full line without knowing
+  opening names in advance, or browse the full book in the toolbar popup. It
   guides your moves with a dashed book arrow; **Unrated games only — not for
   rated play** is shown in the popup and panel. After a deviation, pick a
   named direction from the panel.
