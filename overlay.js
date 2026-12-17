@@ -187,9 +187,28 @@
     return turn === myColor(board) || Boolean(config.showOpponent);
   }
 
+  function viewingHistory() {
+    const scope = document.querySelector(".tview2") || document;
+    const moves = [...scope.querySelectorAll("move")];
+    if (!moves.length) return false;
+    const active = moves.filter((move) => move.classList.contains("active")).pop();
+    if (active) return moves.indexOf(active) !== moves.length - 1;
+    // On a live game returning to the initial position leaves no active move,
+    // but the move list is non-empty and the board is back at the setup.
+    const observed = boardFenCache.position;
+    return Boolean(
+      observed?.moves?.length === 0 &&
+      observed.boardFen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")
+    );
+  }
+
   function runningClock() {
     // Review can leave the last clock marked running even after navigating to a different ply.
-    if (/^\/(?:analysis|study)(?:\/|$)/.test(location.pathname) || document.querySelector(".tview2 move")) return null;
+    if (
+      /^\/(?:analysis|study)(?:\/|$)/.test(location.pathname) ||
+      document.querySelector(".tview2 move") ||
+      viewingHistory()
+    ) return null;
     return document.querySelector(".rclock.running");
   }
 
